@@ -1,9 +1,17 @@
-import type { ModelConfig } from '@features/models/core/types';
+import type { ModelConfig, ModelRecordChanges } from '@features/models/core/types';
 
-import { convertModelToDiffusers, deleteModel, reidentifyModel } from '@features/models/data/api';
-import { removeModelsFromStore, replaceModelInStore } from '@features/models/data/modelsStore';
+import {
+  convertModelToDiffusers,
+  deleteModel,
+  fetchModelImage,
+  installModel,
+  reidentifyModel,
+} from '@features/models/data/api';
+import { getAccessTokenForSource } from '@features/models/data/apiKeys';
+import { addInstallJob } from '@features/models/data/installsStore';
+import { markCoverImageChanged, removeModelsFromStore, replaceModelInStore } from '@features/models/data/modelsStore';
 import { refreshStartersIfLoaded } from '@features/models/data/startersStore';
-import { pruneModelsUiKeys } from '@features/models/ui/uiStore';
+import { openInstallQueue, pruneModelsUiKeys } from '@features/models/ui/uiStore';
 import { useNotify } from '@features/models/ui/useModelsNotify';
 import { useScopedAction } from '@platform/react/useScopedAction';
 import { assertAccountScopeCurrent } from '@platform/state/accountLifecycle';
@@ -12,6 +20,26 @@ import { useTranslation } from 'react-i18next';
 
 /** Share lifecycle actions and notifications across surfaces; callers own confirmation UI. */
 type ModelActionTarget = Pick<ModelConfig, 'key' | 'name'>;
+export type RedownloadModelTarget = Pick<
+  ModelConfig,
+  'description' | 'key' | 'name' | 'source' | 'source_url' | 'source_urls'
+>;
+
+export const buildRedownloadConfig = (model: RedownloadModelTarget): ModelRecordChanges => {
+  const config: ModelRecordChanges = { name: model.name };
+
+  if (model.description !== undefined) {
+    config.description = model.description;
+  }
+  if (model.source_url !== undefined) {
+    config.source_url = model.source_url;
+  }
+  if (model.source_urls?.length) {
+    config.source_urls = [...model.source_urls];
+  }
+
+  return config;
+};
 
 export const useModelActions = () => {
   const { t } = useTranslation();
@@ -20,6 +48,8 @@ export const useModelActions = () => {
   const { run: runRemove } = useScopedAction();
   const { run: runConvert } = useScopedAction();
   const { run: runReidentify } = useScopedAction();
+  const { run: runRedownload } = useScopedAction();
+  const { run: runFetchPreviewImage } = useScopedAction();
 
   const remove = useCallback(
     (model: ModelActionTarget) =>
@@ -70,5 +100,54 @@ export const useModelActions = () => {
     [notify, runReidentify, t]
   );
 
-  return { convert, reidentify, remove };
+  const redownload = useCallback(
+    (model: RedownloadModelTarget) =>
+      runRedownload(
+        async (owner) => {
+          const source = model.source.trim();
+          const config = buildRedownloadConfig(model);
+
+          await deleteModel(model.key, owner.signal);
+
+          assertAccountScopeCurrent(owner);
+          removeModelsFromStore([model.key]);
+          pruneModelsUiKeys([model.key]);
+          refreshStartersIfLoaded();
+
+          const job = await installModel(
+            {
+              accessToken: getAccessTokenForSource(source),
+              config,
+              source,
+            },
+            owner.signal
+          );
+
+          assertAccountScopeCurrent(owner);
+          addInstallJob(job);
+          openInstallQueue();
+          notify.success(t('models.redownloadQueued'), model.name);
+        },
+        (message) => notify.error(t('models.redownloadFailed'), message)
+      ),
+    [notify, runRedownload, t]
+  );
+
+  const fetchPreviewImage = useCallback(
+    (model: Pick<ModelConfig, 'key' | 'name' | 'source' | 'source_url'>) =>
+      runFetchPreviewImage(
+        async (owner) => {
+          const tokenSource = model.source_url || model.source;
+          await fetchModelImage(model.key, getAccessTokenForSource(tokenSource), owner.signal);
+
+          assertAccountScopeCurrent(owner);
+          markCoverImageChanged(model.key, true);
+          notify.success(t('models.previewImageFetched'), model.name);
+        },
+        (message) => notify.error(t('models.fetchPreviewImageFailed'), message)
+      ),
+    [notify, runFetchPreviewImage, t]
+  );
+
+  return { convert, fetchPreviewImage, redownload, reidentify, remove };
 };
