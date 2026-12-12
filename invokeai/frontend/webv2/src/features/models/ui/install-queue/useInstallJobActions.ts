@@ -21,7 +21,12 @@ import { useScopedAction } from '@platform/react/useScopedAction';
 import { assertAccountScopeCurrent, type AccountScope } from '@platform/state/accountLifecycle';
 import { useTranslation } from 'react-i18next';
 
-import { canRestartFailedParts, getInstallJobAccessToken, getInstallJobSourceString } from './queueModel';
+import {
+  canRestartFailedParts,
+  getInstallJobAccessToken,
+  getInstallJobSourceString,
+  needsResubmitWithStoredToken,
+} from './queueModel';
 
 const isInstallJob = (value: unknown): value is ModelInstallJob =>
   typeof value === 'object' && value !== null && 'id' in value;
@@ -60,11 +65,11 @@ export const useInstallJobActions = (job: ModelInstallJob) => {
       }
     );
 
-  const resubmit = async (owner: AccountScope) => {
+  const resubmit = async (owner: AccountScope, replacementToken?: string) => {
     const source = getInstallJobSourceString(job);
     const created = await installModel(
       {
-        accessToken: getInstallJobAccessToken(job) ?? getAccessTokenForSource(source),
+        accessToken: replacementToken ?? getInstallJobAccessToken(job) ?? getAccessTokenForSource(source),
         config: job.config_in ?? undefined,
         inplace: job.inplace,
         source,
@@ -75,6 +80,13 @@ export const useInstallJobActions = (job: ModelInstallJob) => {
     assertAccountScopeCurrent(owner);
     dismissInstallJob(job.id);
     addInstallJob(created);
+  };
+
+  // Read at click time: the key may have been saved after this row rendered.
+  const getReplacementToken = (): string | undefined => {
+    const storedToken = getAccessTokenForSource(getInstallJobSourceString(job));
+
+    return needsResubmitWithStoredToken(job, storedToken) ? storedToken : undefined;
   };
 
   return {
@@ -97,13 +109,23 @@ export const useInstallJobActions = (job: ModelInstallJob) => {
     isBusy,
     pause: () => void runAction((owner) => pauseModelInstall(job.id, owner.signal), t('models.pauseFailed')),
     restartFile: (fileUrl: string) =>
-      void runAction((owner) => restartModelInstallFile(job.id, fileUrl, owner.signal), t('models.restartFileFailed')),
+      void runAction((owner) => {
+        const replacementToken = getReplacementToken();
+
+        return replacementToken !== undefined
+          ? resubmit(owner, replacementToken)
+          : restartModelInstallFile(job.id, fileUrl, owner.signal);
+      }, t('models.restartFileFailed')),
     resume: () => void runAction((owner) => resumeModelInstall(job.id, owner.signal), t('models.resumeFailed')),
-    // The backend restarts only failed parts of a live job; anything else is queued again from its source.
+    // The backend restarts only failed parts of a live job, with its original credentials; anything else, or a refused
+    // job with a newly saved key, is queued again from its source.
     retry: () =>
-      void runAction(
-        (owner) => (canRestartFailedParts(job) ? restartFailedModelInstall(job.id, owner.signal) : resubmit(owner)),
-        t('models.retryFailed')
-      ),
+      void runAction((owner) => {
+        const replacementToken = getReplacementToken();
+
+        return canRestartFailedParts(job) && replacementToken === undefined
+          ? restartFailedModelInstall(job.id, owner.signal)
+          : resubmit(owner, replacementToken);
+      }, t('models.retryFailed')),
   };
 };

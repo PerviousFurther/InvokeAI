@@ -201,6 +201,17 @@ export const getInstallJobAccessToken = (job: ModelInstallJob): string | undefin
     ? job.source.access_token
     : undefined;
 
+/**
+ * Restarting reuses the credentials a job was created with, so a provider key saved after the job was refused reaches
+ * the server only through a new job; it replaces whatever token was refused. The new job loses nothing: an errored
+ * download already deleted its staging.
+ */
+export const needsResubmitWithStoredToken = (job: ModelInstallJob, storedToken: string | undefined): boolean =>
+  storedToken !== undefined &&
+  job.status === 'error' &&
+  isUnauthorizedFailure(job) &&
+  getInstallJobAccessToken(job) !== storedToken;
+
 export interface InstallQueueRow {
   job: ModelInstallJob;
   status: InstallRowStatus;
