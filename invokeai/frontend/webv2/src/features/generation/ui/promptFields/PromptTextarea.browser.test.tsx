@@ -6,9 +6,39 @@ import {
   type HalfPixelWrapSide,
 } from '@features/generation/ui/promptFields/textareaWrapWidth.testing';
 import { system } from '@theme/system';
-import { act } from 'react';
+import { act, Activity } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type * as PromptHighlightModule from './PromptHighlight';
+import type * as PromptLineNumbersModule from './PromptLineNumbers';
+
+// Counts renders of the expensive underlay layers; the scroll container's own state updates do not concern them.
+const underlayRenders = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('@features/generation/ui/promptFields/PromptHighlight', async (importOriginal) => {
+  const actual = await importOriginal<typeof PromptHighlightModule>();
+
+  return {
+    ...actual,
+    HighlightedPrompt: (props: Parameters<typeof actual.HighlightedPrompt>[0]) => {
+      underlayRenders.count += 1;
+      return actual.HighlightedPrompt(props);
+    },
+  };
+});
+
+vi.mock('@features/generation/ui/promptFields/PromptLineNumbers', async (importOriginal) => {
+  const actual = await importOriginal<typeof PromptLineNumbersModule>();
+
+  return {
+    ...actual,
+    PromptLineNumbers: (props: Parameters<typeof actual.PromptLineNumbers>[0]) => {
+      underlayRenders.count += 1;
+      return actual.PromptLineNumbers(props);
+    },
+  };
+});
 
 /**
  * The highlight mirror and the autocomplete caret must wrap exactly where the textarea does. `clientWidth` rounds to
@@ -138,5 +168,92 @@ describe('prompt mirrors at a fractional width', () => {
     expect(textareaLines()).toBe(line + 1);
     expect(caret).not.toBeNull();
     expect(Math.round((caret!.y - contentTop) / lineHeightPx())).toBe(line);
+  });
+});
+
+/**
+ * The highlighted text and line numbers sit under a transparent textarea, so they must move exactly with its scroll
+ * offset: a stale offset puts the caret on different text than the user sees.
+ */
+describe('prompt underlay scrolling', () => {
+  const LONG_PROMPT = Array.from({ length: 40 }, (_, index) => `line ${index + 1} a (red:1.2) lighthouse`).join('\n');
+  const renderScrollable = async (mode: 'hidden' | 'visible' = 'visible') => {
+    if (!host) {
+      host = document.createElement('div');
+      host.style.width = '360px';
+      document.body.append(host);
+      root = createRoot(host);
+    }
+
+    await act(() => {
+      root?.render(
+        <ChakraProvider value={system}>
+          <Activity mode={mode}>
+            <PromptTextarea
+              aria-label="Prompt"
+              defaultHeightPx={100}
+              minHeightPx={60}
+              resizeHandleAriaLabel="Resize"
+              showLineNumbers
+              showSyntaxHighlighting
+              value={LONG_PROMPT}
+              onChange={noop}
+            />
+          </Activity>
+        </ChakraProvider>
+      );
+    });
+    await settleLayout();
+  };
+
+  const nextFrame = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+
+  /** Where each underlay layer sits relative to the textarea's scrolled content, in px; constant while aligned. */
+  const underlayDrift = () => {
+    const element = textarea();
+    const computed = getComputedStyle(element);
+    const contentTop =
+      element.getBoundingClientRect().top + px(computed.borderTopWidth) + px(computed.paddingTop) - element.scrollTop;
+    const textTop = (layer: Element) => layer.getBoundingClientRect().top + px(getComputedStyle(layer).paddingTop);
+    const firstNumber = host!.querySelector('[data-line-number="1"]')!;
+
+    return {
+      highlight: Math.round(textTop(mirror()) - contentTop),
+      lineNumbers: Math.round(firstNumber.getBoundingClientRect().top - contentTop),
+    };
+  };
+
+  it('moves the underlay in the frame the textarea scrolls, without rendering the prompt', async () => {
+    await renderScrollable();
+    const unscrolled = underlayDrift();
+    underlayRenders.count = 0;
+    const drifts = [];
+
+    for (const scrollTop of [120, 400, 9999, 0]) {
+      textarea().scrollTop = scrollTop;
+      // Scroll events dispatch before animation frame callbacks, so this is the first frame that paints the scroll.
+      await nextFrame();
+      drifts.push(underlayDrift());
+    }
+
+    expect(drifts).toEqual(Array.from({ length: 4 }, () => unscrolled));
+    expect(underlayRenders.count).toBe(0);
+  });
+
+  it('realigns the underlay with the textarea after a hidden Activity is shown again', async () => {
+    await renderScrollable();
+    const unscrolled = underlayDrift();
+    textarea().scrollTop = textarea().scrollHeight;
+    await settleLayout();
+    expect(textarea().scrollTop).toBeGreaterThan(0);
+
+    // Hiding drops the textarea's layout box. Whatever offset the browser shows it with again, it fires no scroll event.
+    await renderScrollable('hidden');
+    await renderScrollable('visible');
+
+    expect(underlayDrift()).toEqual(unscrolled);
   });
 });

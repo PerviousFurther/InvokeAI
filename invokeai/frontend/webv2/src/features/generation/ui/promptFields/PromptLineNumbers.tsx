@@ -1,7 +1,7 @@
 /** A hidden mirror measures soft-wrap heights while numbering each logical line once. */
 
 import type { BoxProps } from '@chakra-ui/react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, Ref } from 'react';
 
 import { Box } from '@chakra-ui/react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -16,7 +16,6 @@ export interface PromptLineNumbersMetrics {
   lineHeight: BoxProps['lineHeight'];
   paddingInline: string;
   paddingBlock: string;
-  scrollTop: number;
   /** The textarea's unrounded wrap width (`getTextareaWrapWidth`), so the mirror wraps identically. */
   wrapWidth: number | null;
 }
@@ -25,7 +24,14 @@ export interface PromptLineNumbersMetrics {
 export const getLineNumberGutterCh = (lineCount: number): number =>
   String(Math.max(lineCount, 1)).length + GUTTER_PADDING_CH;
 
-export const PromptLineNumbers = ({ metrics, value }: { metrics: PromptLineNumbersMetrics; value: string }) => {
+interface PromptLineNumbersProps {
+  /** The numbers column, which the owner translates to the textarea's scroll offset outside render. */
+  contentRef?: Ref<HTMLDivElement>;
+  metrics: PromptLineNumbersMetrics;
+  value: string;
+}
+
+export const PromptLineNumbers = ({ contentRef, metrics, value }: PromptLineNumbersProps) => {
   const mirrorRef = useRef<HTMLDivElement | null>(null);
   const [lineHeights, setLineHeights] = useState<number[]>([]);
   const lines = useMemo(() => value.split('\n'), [value]);
@@ -101,10 +107,10 @@ export const PromptLineNumbers = ({ metrics, value }: { metrics: PromptLineNumbe
         zIndex={2}
       >
         <Box
+          ref={contentRef}
           color="fg.subtle"
           paddingBlock={metrics.paddingBlock}
           textAlign="end"
-          transform={`translateY(${-metrics.scrollTop}px)`}
           w="full"
           {...sharedTextStyles}
           paddingInlineEnd="0.75ch"

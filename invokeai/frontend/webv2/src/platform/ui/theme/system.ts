@@ -246,6 +246,17 @@ const interactionConditions = {
   expanded: '&:is([aria-expanded=true], [data-expanded], [data-state=expanded]):not([aria-disabled=true])',
 };
 
+/**
+ * Zag's scroll area writes these on its viewport every scroll event. Unregistered custom properties inherit, so each
+ * write restyled the whole scrolled subtree; nothing reads them below the viewport.
+ */
+const SCROLL_AREA_OVERFLOW_PROPERTIES = Object.fromEntries(
+  ['x-start', 'x-end', 'y-start', 'y-end'].map((side) => [
+    `@property --scroll-area-overflow-${side}`,
+    { syntax: "'<length>'", inherits: 'false', initialValue: '0px' },
+  ])
+);
+
 const config = defineConfig({
   conditions: {
     ...themeConditions,
@@ -256,6 +267,16 @@ const config = defineConfig({
   globalCss: {
     'html, body, #root': {
       height: '100%',
+    },
+    // iOS Safari rubber-bands the root scroller despite `overflow: hidden`; this also turns off pull-to-refresh and
+    // overscroll history navigation, which an app shell does not want. Nested scrollers keep their own overscroll.
+    'html, body': {
+      overscrollBehavior: 'none',
+    },
+    // Unclipped overflow (a status bar wider than a phone) widens the mobile layout viewport, which the page then pans
+    // across. `clip`, unlike `hidden`, cannot be scrolled by focus or scrollIntoView.
+    '#root': {
+      overflow: 'clip',
     },
     body: {
       bg: 'bg',
@@ -304,6 +325,7 @@ const config = defineConfig({
     ':root[data-reduce-motion="true"] .chakra-spinner': {
       animation: 'spin 2s linear infinite !important',
     },
+    ...SCROLL_AREA_OVERFLOW_PROPERTIES,
   },
   theme: {
     keyframes: {
