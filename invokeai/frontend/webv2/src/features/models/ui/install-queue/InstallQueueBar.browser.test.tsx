@@ -1,6 +1,7 @@
 import type { ModelConfig, ModelInstallJob } from '@features/models/core/types';
 
 import { ChakraProvider } from '@chakra-ui/react';
+import { clearCivitaiApiKey, setCivitaiApiKey } from '@features/models/data/apiKeys';
 import { handleModelInstallSocketEvent, refreshInstalls } from '@features/models/data/installsStore';
 import { setModelsSnapshotForTests } from '@features/models/data/modelsStore';
 import { updateModelsUi } from '@features/models/ui/uiStore';
@@ -25,12 +26,19 @@ const api = vi.hoisted(() => ({
   pauseModelInstall: vi.fn(),
   pruneCompletedModelInstalls: vi.fn(),
   restartFailedModelInstall: vi.fn(),
+  restartModelInstallFile: vi.fn(),
   resumeModelInstall: vi.fn(),
 }));
 
 vi.mock('@features/models/data/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   ...api,
+}));
+
+// Provider keys live in account-scoped storage; single-user mode scopes them with an empty suffix.
+vi.mock('@features/identity', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getUserStorageScope: () => '',
 }));
 
 vi.mock('@features/models/ui/useModelsNotify', () => ({
@@ -273,6 +281,45 @@ describe('InstallQueueBar', () => {
     expect(api.resumeModelInstall).toHaveBeenCalledWith(1, expect.any(AbortSignal));
     expect(api.restartFailedModelInstall).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['Retry install', undefined],
+    ['Restart this file', undefined],
+    ['Retry install', 'refused-key'],
+    ['Restart this file', 'refused-key'],
+  ])(
+    'sends a Civitai key saved after a download was refused when %s is clicked (job token: %s)',
+    async (buttonName, jobToken) => {
+      updateModelsUi({ queueExpanded: true, queueMaximized: false });
+      const url = 'https://civitai.red/api/download/models/3459745';
+      api.listModelInstalls.mockResolvedValue([
+        {
+          download_parts: [{ error_type: 'HTTPError(Unauthorized)', source: url, status: 'error' }],
+          error: 'Unauthorized',
+          error_reason: 'HTTPError',
+          id: 8,
+          source: { access_token: jobToken, type: 'url', url },
+          status: 'error',
+        },
+      ]);
+      await render();
+      setCivitaiApiKey('saved-civitai-key');
+
+      try {
+        await click(buttonName, rowByStatus('unauthorized'));
+        await settle();
+      } finally {
+        clearCivitaiApiKey();
+      }
+
+      expect(api.installModel).toHaveBeenCalledWith(
+        expect.objectContaining({ accessToken: 'saved-civitai-key', source: url }),
+        expect.any(AbortSignal)
+      );
+      expect(api.restartFailedModelInstall).not.toHaveBeenCalled();
+      expect(api.restartModelInstallFile).not.toHaveBeenCalled();
+    }
+  );
 
   it('does not restore finished rows from a list request started before successful pruning', async () => {
     updateModelsUi({ queueExpanded: true, queueMaximized: false });

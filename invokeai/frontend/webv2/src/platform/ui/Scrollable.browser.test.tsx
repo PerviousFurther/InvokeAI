@@ -168,6 +168,21 @@ describe('Scrollable', () => {
     expect(getComputedStyle(scrollbar).display).toBe('none');
   });
 
+  it('keeps per-scroll overflow offsets on the viewport so scrolling does not restyle the content', async () => {
+    const viewport = await renderScrollable(<div style={{ height: 1000 }} />, 'vertical');
+    const content = viewport.firstElementChild as HTMLElement;
+    const offset = (element: Element) =>
+      getComputedStyle(element).getPropertyValue('--scroll-area-overflow-y-start').trim();
+
+    await act(() => {
+      viewport.scrollTop = 120;
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+    await waitForCommitted(() => expect(offset(viewport)).toBe('120px'));
+
+    expect(offset(content)).toBe('0px');
+  });
+
   it('remeasures the thumb when content resizes under a viewport held at its cap', async () => {
     host = document.createElement('div');
     host.style.cssText = 'width:200px;';
