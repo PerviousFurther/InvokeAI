@@ -165,6 +165,7 @@ describe('AppMenu', () => {
 
     const railPages = new Set(['models', 'nodes', 'fonts', 'users']);
     const values = menuItems().map((item) => item.dataset.value);
+    expect(values.includes('training')).toBe(admin || !multiuser);
     expect(values.filter((value) => value !== undefined && railPages.has(value))).toEqual(pages);
   });
 });

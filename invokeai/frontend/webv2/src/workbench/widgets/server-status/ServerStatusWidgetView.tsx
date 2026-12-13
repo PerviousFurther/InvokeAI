@@ -1,6 +1,7 @@
 import type { WidgetViewProps } from '@workbench/widgetContracts';
 
-import { Stack, Text } from '@chakra-ui/react';
+import { Text } from '@chakra-ui/react';
+import { StatusWidgetDetails } from '@platform/ui/StatusWidgetChip';
 import { StatusWidgetChip } from '@workbench/widget-frame';
 import { useWorkbenchSelector } from '@workbench/WorkbenchContext';
 import { CircleXIcon, PlugZapIcon } from 'lucide-react';
@@ -19,16 +20,13 @@ export const ServerStatusWidgetView = ({ presentation }: WidgetViewProps) => {
 
   if (presentation === 'tooltip') {
     return (
-      <Stack gap="2">
-        <Text fontSize="md" fontWeight="700">
-          {t('widgets.serverStatus.label')}
-        </Text>
-        <Text color="fg.subtle" fontSize="xs">
+      <StatusWidgetDetails title={t('widgets.serverStatus.label')}>
+        <Text>
           {backendConnection.error
             ? t('widgets.serverStatus.labelWithError', { error: backendConnection.error, label })
             : label}
         </Text>
-      </Stack>
+      </StatusWidgetDetails>
     );
   }
 

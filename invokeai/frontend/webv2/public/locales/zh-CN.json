@@ -1,1 +1,100 @@
-{}
+{
+  "common": {
+    "seed": "种子",
+    "seedMode": {
+      "label": "种子模式",
+      "random": "随机",
+      "randomDescription": "每次提交时随机选择起始种子。",
+      "fixed": "固定",
+      "fixedDescription": "重复使用输入的种子。",
+      "increment": "递增",
+      "incrementDescription": "每生成一张图片，种子加 1。",
+      "decrement": "递减",
+      "decrementDescription": "每生成一张图片，种子减 1。"
+    },
+    "seedNextBatch": "下一批：{{seed}}",
+    "seedNextBatchRange": "下一批：{{first}} → {{last}}"
+  },
+  "hints": {
+    "scheduler": {
+      "heading": "采样器 / 调度器",
+      "paragraphs": [
+        "采样器决定每一步如何根据模型输出更新图像。",
+        "部分选项还会指定噪声调度方式，例如 Karras。"
+      ]
+    }
+  },
+  "training": {
+    "refresh": "重新加载图片并重置描述",
+    "storage": "无法保存训练恢复信息。请检查浏览器会话存储，然后重试。",
+    "title": "训练 LoRA",
+    "settings": "SDXL 训练设置",
+    "dataset": "训练图片",
+    "source": "图片来源",
+    "board": "画板",
+    "directory": "目录",
+    "folder": "数据集目录",
+    "folderHelp": "请输入相对于服务器 LoRA 训练目录中 datasets 文件夹的路径。",
+    "trigger": "触发词",
+    "caption": "无描述图片的默认描述",
+    "inspect": "加载图片",
+    "images": "图片 · {{n}}",
+    "prev": "上一页",
+    "next": "下一页",
+    "noBoards": "暂无画板。请在图库中创建画板，或选择目录。",
+    "noSamples": "未找到可训练的图片。",
+    "model": "基础模型 · SDXL Diffusers",
+    "choose": "请选择…",
+    "empty": "请先安装 SDXL Diffusers 基础模型。",
+    "name": "输出名称",
+    "queue": "队列 ID",
+    "defaultQueue": "服务器默认值",
+    "install": "训练完成后添加到模型库",
+    "steps": "步数",
+    "resolution": "分辨率",
+    "lr": "学习率",
+    "rank": "秩",
+    "alpha": "Alpha",
+    "seed": "种子",
+    "batch": "批大小",
+    "accumulation": "梯度累积步数",
+    "repeats": "重复次数",
+    "advanced": "高级设置",
+    "optimizer": "优化器",
+    "scheduler": "调度",
+    "precision": "精度",
+    "save": "每 N 步保存",
+    "sample": "每 N 步采样",
+    "off": "关闭",
+    "prompts": "采样提示词，每行一条",
+    "start": "开始训练",
+    "uncertain": "尚未确认提交结果。重试可恢复同一任务。",
+    "running": "训练中",
+    "apply": "在生图面板中使用",
+    "selectBase": "请先在生图面板中选择 SDXL 模型。",
+    "reload": "刷新已安装的模型",
+    "progress": "第 {{step}} 步，共 {{total}} 步",
+    "loss": "损失",
+    "chart": "最近 {{n}} 条记录的损失曲线",
+    "preview": "最新训练样图",
+    "cancel": "取消训练",
+    "new": "新建训练任务"
+  },
+  "widgets": {
+    "generate": {
+      "advanced": "高级设置",
+      "cfgRescale": "CFG 重缩放",
+      "clipSkip": "CLIP 跳过层数",
+      "ideogram4GuidanceScale": "引导强度",
+      "ideogram4SamplerPreset": "采样预设",
+      "ideogram4Steps": "采样步数",
+      "recentSeeds": "最近使用的种子",
+      "seedSummary": "{{mode}} · {{seed}}",
+      "render": "采样设置",
+      "scheduler": "采样器 / 调度器",
+      "steps": "采样步数",
+      "useSeed": "使用种子 {{seed}}",
+      "refinerScheduler": "精修模型采样器 / 调度器"
+    }
+  }
+}

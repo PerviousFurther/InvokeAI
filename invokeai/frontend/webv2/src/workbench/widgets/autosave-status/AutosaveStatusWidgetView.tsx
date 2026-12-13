@@ -4,6 +4,7 @@ import type { WidgetViewProps } from '@workbench/widgetContracts';
 import type { TFunction } from 'i18next';
 
 import { List, Stack, Text } from '@chakra-ui/react';
+import { StatusWidgetDetails } from '@platform/ui/StatusWidgetChip';
 import { useProjectSyncAttention } from '@workbench/projects/syncStore';
 import { StatusWidgetChip } from '@workbench/widget-frame';
 import { useWorkbenchSelector } from '@workbench/WorkbenchContext';
@@ -75,22 +76,15 @@ const AutosaveStatusDetails = ({ autosave, label }: { autosave: AutosaveState; l
   });
 
   return (
-    <Stack gap="2">
-      <Text fontSize="md" fontWeight="700">
-        {t('widgets.autosaveStatus.label')}
-      </Text>
-      <Text color="fg.subtle" fontSize="xs">
-        {t('widgets.autosaveStatus.status', { status: label })}
-      </Text>
+    <StatusWidgetDetails title={t('widgets.autosaveStatus.label')}>
+      <Text>{t('widgets.autosaveStatus.status', { status: label })}</Text>
       {autosave.lastSavedAt ? (
-        <Text color="fg.subtle" fontSize="xs">
-          {t('widgets.autosaveStatus.lastSaved', { time: new Date(autosave.lastSavedAt).toLocaleString() })}
-        </Text>
+        <Text>{t('widgets.autosaveStatus.lastSaved', { time: new Date(autosave.lastSavedAt).toLocaleString() })}</Text>
       ) : null}
       {attentionProjects.length > 0 ? (
-        <Stack gap="1.5">
-          <Text fontSize="xs">{t('widgets.autosaveStatus.attentionDescription')}</Text>
-          <List.Root fontSize="xs" gap="0.5" ps="4">
+        <Stack gap="1.5" color="fg">
+          <Text>{t('widgets.autosaveStatus.attentionDescription')}</Text>
+          <List.Root gap="0.5" ps="4">
             {attentionProjects.map(({ name, projectId, reason }) => (
               <List.Item key={projectId}>
                 {t('widgets.autosaveStatus.attentionItem', { name, reason: getAttentionReasonLabel(reason, t) })}
@@ -99,16 +93,8 @@ const AutosaveStatusDetails = ({ autosave, label }: { autosave: AutosaveState; l
           </List.Root>
         </Stack>
       ) : null}
-      {autosave.status === 'pending' && autosave.error ? (
-        <Text color="fg.subtle" fontSize="xs">
-          {t('widgets.autosaveStatus.retrying')}
-        </Text>
-      ) : null}
-      {autosave.status === 'error' && autosave.error ? (
-        <Text color="fg.error" fontSize="xs">
-          {autosave.error}
-        </Text>
-      ) : null}
-    </Stack>
+      {autosave.status === 'pending' && autosave.error ? <Text>{t('widgets.autosaveStatus.retrying')}</Text> : null}
+      {autosave.status === 'error' && autosave.error ? <Text color="fg.error">{autosave.error}</Text> : null}
+    </StatusWidgetDetails>
   );
 };

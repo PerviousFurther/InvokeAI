@@ -2,18 +2,21 @@ import type { WidgetInstanceId } from '@workbench/widgetContracts';
 import type { WidgetRegionDropState } from '@workbench/widgetDnd';
 import type { PlacedWidgetRegionItem, WidgetPlacementInstanceMeta } from '@workbench/widgetRegionViewModel';
 
-import { Box, Flex, Icon, Popover, Portal } from '@chakra-ui/react';
+import { Box, Flex, Icon, Popover, Portal, VisuallyHidden } from '@chakra-ui/react';
 import { useDndContext, useDroppable } from '@dnd-kit/core';
 import { horizontalListSortingStrategy } from '@dnd-kit/sortable';
 import { isEventFromOwnDom } from '@platform/react/isEventFromOwnDom';
 import { PopoverContent, Row, Tooltip } from '@platform/ui';
 import { Button } from '@platform/ui/Button';
 import { isModalPresent, subscribeModalPresence } from '@platform/ui/modalPresence';
+import { HIDDEN_SCROLLBAR_CSS } from '@platform/ui/scrollStripEdges';
+import { StatusWidgetIconsOnly } from '@platform/ui/StatusWidgetChip';
 import { useHighlightedRegion } from '@workbench/focusRegions';
 import { useShortcutFocusRestore } from '@workbench/hotkeys/hintSources';
 import { isShortcutGuideSessionKey } from '@workbench/hotkeys/shortcutHints';
 import {
   WidgetEnableMenu,
+  WidgetIdentityIcon,
   WidgetInstanceContextMenu,
   WidgetRegionDropOverlay,
   WidgetRendererById,
@@ -120,7 +123,13 @@ const COMPACT_ROW_ACTIVE_PROPS = { bg: 'bg.emphasized', color: 'brand.fg' };
 const COMPACT_ROW_ACTIVE_HOVER_PROPS = { bg: 'bg.emphasized', color: 'brand.fg' };
 const TOOLTIP_POSITIONING = { placement: 'top' } as const;
 
-export const StatusBar = ({ dropState }: { dropState: WidgetRegionDropState }) => {
+export const StatusBar = ({
+  dropState,
+  iconsOnly = false,
+}: {
+  dropState: WidgetRegionDropState;
+  iconsOnly?: boolean;
+}) => {
   const [capacity] = useState(createCompactWidgetCapacity);
   const bindSpacer = useCallback((element: HTMLDivElement | null) => capacity.bindSpacer(element), [capacity]);
   const { t } = useTranslation();
@@ -146,7 +155,9 @@ export const StatusBar = ({ dropState }: { dropState: WidgetRegionDropState }) =
       return [];
     }
 
-    return [{ ...item, isExpandable: isExpandableBottomItem(item), isPopover: isPopoverBottomItem(item) }];
+    const isExpandable = isExpandableBottomItem(item);
+    // Touch users can open the same details that desktop users see on hover.
+    return [{ ...item, isExpandable, isPopover: isPopoverBottomItem(item) || (iconsOnly && !isExpandable) }];
   });
   // Preserve instance order within clusters; only rendering splits them.
   const alignEndIds = useMemo(
@@ -225,7 +236,10 @@ export const StatusBar = ({ dropState }: { dropState: WidgetRegionDropState }) =
         color="fg.muted"
         dropState={dropState}
         flexShrink={0}
-        h="6"
+        h={iconsOnly ? '11' : '6'}
+        minW="0"
+        overflowX={iconsOnly ? 'auto' : undefined}
+        css={iconsOnly ? HIDDEN_SCROLLBAR_CSS : undefined}
         overlay="none"
         // The same inset on every side, so the end chips sit as close to the bar's edges as to its top and bottom.
         p={CHIP_GAP}
@@ -247,6 +261,7 @@ export const StatusBar = ({ dropState }: { dropState: WidgetRegionDropState }) =
             <CompactBottomWidget
               key={item.id}
               item={item}
+              iconsOnly={iconsOnly}
               isActive={item.isExpandable && item.id === bottomRegion.activeInstanceId && !bottomRegion.isCollapsed}
               onContextMenu={openInstanceMenu}
               onSelect={handleSelect}
@@ -272,6 +287,7 @@ export const StatusBar = ({ dropState }: { dropState: WidgetRegionDropState }) =
             <CompactBottomWidget
               key={item.id}
               item={item}
+              iconsOnly={iconsOnly}
               isActive={item.isExpandable && item.id === bottomRegion.activeInstanceId && !bottomRegion.isCollapsed}
               onContextMenu={openInstanceMenu}
               onSelect={handleSelect}
@@ -291,11 +307,13 @@ export const StatusBar = ({ dropState }: { dropState: WidgetRegionDropState }) =
 };
 
 const CompactBottomWidget = ({
+  iconsOnly,
   isActive,
   item,
   onContextMenu,
   onSelect,
 }: {
+  iconsOnly: boolean;
   isActive: boolean;
   item: BottomWidgetItem;
   onContextMenu: (item: BottomWidgetItem, event: MouseEvent) => void;
@@ -415,12 +433,14 @@ const CompactBottomWidget = ({
   const handlePopoverOpenChange = useCallback((event: { open: boolean }) => setIsPopoverOpen(event.open), []);
   const tooltipContent = useMemo(() => (item.instance ? <BottomWidgetTooltipContent item={item} /> : null), [item]);
   const isRowActive = item.isPopover ? isPopoverOpen : isActive;
+  const detailsOnly = item.isPopover && !isPopoverBottomItem(item);
+  const identityOnly = iconsOnly && (item.isExpandable || item.widget.manifest.compactSizing === 'remaining-space');
 
+  if (isPopoverOpen && (suppressed || !item.isPopover)) {
+    setIsPopoverOpen(false);
+  }
   // Keep failed recovery mounted through its own modal; healthy guides close and release their measured DOM.
   if (suppressed) {
-    if (isPopoverOpen) {
-      setIsPopoverOpen(false);
-    }
     return null;
   }
 
@@ -432,7 +452,9 @@ const CompactBottomWidget = ({
       aria-pressed={item.isPopover || recovery.error ? undefined : isRowActive}
       color={isRowActive ? undefined : 'fg.muted'}
       cursor={isDragging ? 'grabbing' : 'default'}
-      px={item.widget.manifest.compactSizing === 'remaining-space' ? '2' : undefined}
+      px={!iconsOnly && item.widget.manifest.compactSizing === 'remaining-space' ? '2' : undefined}
+      justifyContent={iconsOnly ? 'center' : undefined}
+      minW={iconsOnly ? '9' : undefined}
       h="full"
       rounded="control"
       w="auto"
@@ -442,8 +464,15 @@ const CompactBottomWidget = ({
       onClick={handleClick}
       onContextMenu={handleContextMenu}
     >
-      {item.instance ? (
-        <WidgetRendererById instanceId={item.id} widget={item.widget} presentation="compact" region="bottom" />
+      {identityOnly ? (
+        <>
+          <WidgetIdentityIcon icon={item.widget.manifest.icon} boxSize="4" />
+          <VisuallyHidden>{item.label}</VisuallyHidden>
+        </>
+      ) : item.instance ? (
+        <StatusWidgetIconsOnly value={iconsOnly}>
+          <WidgetRendererById instanceId={item.id} widget={item.widget} presentation="compact" region="bottom" />
+        </StatusWidgetIconsOnly>
       ) : null}
     </Row>
   );
@@ -515,6 +544,7 @@ const CompactBottomWidget = ({
         <Portal>
           <Popover.Positioner>
             <PopoverContent
+              aria-label={detailsOnly ? item.label : undefined}
               data-workbench-focus-preserve={item.widget.manifest.preserveWorkbenchFocus || undefined}
               display="flex"
               flexDirection="column"
@@ -525,8 +555,19 @@ const CompactBottomWidget = ({
             >
               {/* Clipping lives one level down: `overflow: hidden` on the
                   content itself would cut off the anchor arrow. */}
-              <Box display="flex" flex="1" flexDirection="column" minH="0" overflow="hidden" rounded="inherit">
-                {item.instance ? (
+              <Box
+                display="flex"
+                flex="1"
+                flexDirection="column"
+                minH="0"
+                overflow={detailsOnly ? 'auto' : 'hidden'}
+                rounded="inherit"
+                p={detailsOnly ? '3' : undefined}
+                overflowWrap={detailsOnly ? 'anywhere' : undefined}
+              >
+                {detailsOnly ? (
+                  <StatusWidgetIconsOnly value>{tooltipContent}</StatusWidgetIconsOnly>
+                ) : item.instance ? (
                   <WidgetRendererById
                     instanceId={item.id}
                     widget={item.widget}

@@ -6,10 +6,11 @@ import type * as WidgetRegistry from '@workbench/widgetRegistry';
 import type * as WorkbenchContext from '@workbench/WorkbenchContext';
 import type { WorkbenchInternalStore } from '@workbench/workbenchStore';
 
-import { ChakraProvider } from '@chakra-ui/react';
+import { ChakraProvider, Text } from '@chakra-ui/react';
 import { DndContext, useSensor, useSensors } from '@dnd-kit/core';
 import { accountLifecycle } from '@platform/state/accountLifecycle';
 import { useExternalStoreSelector } from '@platform/state/selectors';
+import { StatusWidgetChip, StatusWidgetDetails } from '@platform/ui/StatusWidgetChip';
 import { system } from '@theme/system';
 import { createExtensionRegistry } from '@workbench/extensions/extensionRegistry';
 import { FocusRegionProvider } from '@workbench/focusRegions';
@@ -70,7 +71,14 @@ const STATUS_MENU_LABEL = 'Status bar widgets';
 const FixtureView = ({ presentation }: WidgetViewProps) => {
   const [ownMenuOpen, setOwnMenuOpen] = useState(false);
   if (presentation === 'compact') {
-    return <span>Fixture chip</span>;
+    return <StatusWidgetChip icon={CircleIcon}>Fixture chip</StatusWidgetChip>;
+  }
+  if (presentation === 'tooltip') {
+    return (
+      <StatusWidgetDetails title="Fixture">
+        <Text>Fixture details</Text>
+      </StatusWidgetDetails>
+    );
   }
   return (
     <div>
@@ -142,8 +150,8 @@ const ShellDnd = ({ children }: { children: ReactNode }) => {
 let host: HTMLDivElement;
 let root: Root;
 
-beforeEach(async () => {
-  await page.viewport(1280, 900);
+const renderBar = async (iconsOnly = false) => {
+  await page.viewport(iconsOnly ? 320 : 1280, 900);
   accountLifecycle.activate('status-bar-context-menu', ':user:status-bar-context-menu');
   runtime.widgets = registerWidgets([
     {
@@ -153,14 +161,15 @@ beforeEach(async () => {
       icon: CircleIcon,
       allowedRegions: ['bottom'],
       allowMultiple: false,
-      bottomPanel: 'popover',
+      bottomPanel: iconsOnly ? 'tooltip' : 'popover',
       load: () => Promise.resolve({ view: FixtureView }),
       failurePolicy: { isolateRenderFailure: true, onRegistrationFailure: 'disable' },
     },
   ]);
   runtime.store = createWorkbenchStore(makeState());
   host = document.createElement('div');
-  host.style.cssText = 'display:flex;flex-direction:column;justify-content:flex-end;height:600px;width:1200px';
+  host.style.cssText =
+    'display:flex;flex-direction:column;justify-content:flex-end;height:600px;width:100%;max-width:1200px';
   document.body.append(host);
   root = createRoot(host);
   const focus = createTestFocusController({
@@ -174,7 +183,7 @@ beforeEach(async () => {
           <FocusRegionProvider controller={focus}>
             <WorkbenchWidgetRegistryProvider getWidgetById={getWidgetById} getWidgetsForRegion={getWidgetsForRegion}>
               <ShellDnd>
-                <StatusBar dropState={DROP_STATE} />
+                <StatusBar dropState={DROP_STATE} iconsOnly={iconsOnly} />
               </ShellDnd>
             </WorkbenchWidgetRegistryProvider>
           </FocusRegionProvider>
@@ -183,7 +192,7 @@ beforeEach(async () => {
     )
   );
   await expect.poll(() => host.textContent).toContain('Fixture chip');
-});
+};
 
 afterEach(async () => {
   await act(() => root.unmount());
@@ -191,7 +200,28 @@ afterEach(async () => {
   accountLifecycle.invalidate();
 });
 
+it('keeps an icon-sized status button and opens hover details on tap within a narrow viewport', async () => {
+  await renderBar(true);
+  const chip = page.getByRole('button', { name: 'Fixture chip' });
+  const bar = host.querySelector<HTMLElement>('footer')!;
+  expect(chip.element().getBoundingClientRect().width).toBeLessThanOrEqual(44);
+  expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+  await userEvent.click(chip);
+  const popup = page.getByRole('dialog', { name: 'Fixture' });
+  await expect.element(popup.getByText('Fixture details')).toBeVisible();
+  const detailsStyle = getComputedStyle(popup.getByText('Fixture details').element());
+  expect(parseFloat(detailsStyle.fontSize)).toBeGreaterThanOrEqual(14);
+  expect(detailsStyle.color).toBe(getComputedStyle(popup.getByText('Fixture', { exact: true }).element()).color);
+  const bounds = popup.element().getBoundingClientRect();
+  expect(bounds.left).toBeGreaterThanOrEqual(0);
+  expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(chip).toHaveFocus();
+});
+
 describe('status bar context menus', () => {
+  beforeEach(() => renderBar());
+
   it('leaves a right-click inside a widget popover to the popover', async () => {
     await userEvent.click(page.getByText('Fixture chip'));
     const popup = page.getByRole('dialog');

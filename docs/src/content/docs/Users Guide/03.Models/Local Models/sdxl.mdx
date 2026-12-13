@@ -132,6 +132,19 @@ and extend images on the Canvas. There is no SDXL inpainting model among the sta
 - **Textual-inversion embeddings** for SDXL are supported in the positive and negative prompts. Type `<`
   in a prompt box to pick from the compatible embeddings you have installed.
 
+### Train an SDXL LoRA
+
+As an administrator, open **Train LoRA** from the Workbench app menu. Choose an installed SDXL base model in Diffusers format with SafeTensors weights.
+
+1. Choose a gallery **Board** or a **Directory** on the server with up to 1,024 images. For `lora_training/datasets/portraits` under the default configuration, enter `portraits`. Pair each PNG, JPEG or WebP file with an optional UTF-8 caption file of up to 16 KiB, such as `01.png` and `01.txt`.
+2. Select **Load images**, edit captions and optionally add a trigger word. Invoke adds it to the start of each caption.
+3. Enter an output name. Leave **Queue ID** blank to use `lora_training_queue_id` (initially `default`). A separate queue shares the same devices. Under **Advanced settings**, choose how often to save checkpoints and generate previews. For CPU runs, use `adamw` and precision `auto`.
+4. Select **Start training** to follow the loss curve, inspect previews or cancel. With automatic installation enabled, select an SDXL model in Generate and choose **Use in Generate** when the job finishes.
+
+A run can save up to 100 periodic checkpoints and generate up to 1,000 previews. Enter up to 16 sample prompts of 2,048 characters each. Each sampling interval produces one image per prompt. If you leave the list empty, Invoke uses the first caption.
+
+Each run has its own folder under `lora_training_dir`. It holds `loss.csv`, any saved checkpoints and previews, and the final `.safetensors` file after successful training. Keep this file in place if you added it to the model library.
+
 ## Control layers
 
 SDXL supports **ControlNet** and **T2I-Adapter** models as control layers on the Canvas. A control layer

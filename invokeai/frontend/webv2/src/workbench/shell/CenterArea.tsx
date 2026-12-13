@@ -48,8 +48,8 @@ const CENTER_MENU_POSITIONING = { placement: 'bottom-start' } as const;
 const CENTER_PREFERRED_REGIONS = ['center'] as const;
 
 const CENTER_CHROME_INSET_STYLE = { '--wb-center-chrome-inset': '3rem' } as React.CSSProperties;
-// Reserve a usable center width; side panels shrink to honor this floor.
-const CENTER_MIN_WIDTH = '20rem';
+// On phones the space between the two rails can be narrower than the usual center minimum.
+const CENTER_MIN_WIDTH = 'min(100%, 20rem)';
 /** The view menu keeps its icon, a few letters of its name, and its chevron; the row scrolls past that. */
 const VIEW_MENU_MIN_WIDTH = '5rem';
 /** Below this center width the view menu shows only its icon and chevron. Matches the Preview's compact density. */
@@ -73,7 +73,8 @@ const VIEW_MENU_CONTENT_CSS = { gap: '2', ...compactViewMenu({ gap: '1' }) };
 const VIEW_MENU_LABEL_CSS = compactViewMenu({ display: 'none' });
 /** The start island gives way first, down to this width: the view menu at its floor, clear of the end cue. */
 const START_ISLAND_MIN_WIDTH = getChromeIslandMinWidth(VIEW_MENU_MIN_WIDTH);
-const END_ISLAND_MAX_WIDTH = `calc(100% - ${START_ISLAND_MIN_WIDTH} - {spacing.2})`;
+// Share very narrow rows equally so the scroll cues still leave room to tap a control on either side.
+const END_ISLAND_MAX_WIDTH = `max((100% - {spacing.2}) / 2, 100% - ${START_ISLAND_MIN_WIDTH} - {spacing.2})`;
 
 export const CenterArea = () => {
   const { t } = useTranslation();

@@ -132,6 +132,19 @@ und Bilder zu erweitern. Unter den Starter-Modellen gibt es kein SDXL-Inpainting
 - **Textual-Inversion-Embeddings** für SDXL werden in positiven und negativen Prompts unterstützt. Geben Sie `<`
   in ein Prompt-Feld ein, um aus den kompatiblen installierten Embeddings auszuwählen.
 
+### Eine SDXL-LoRA trainieren
+
+Öffnen Sie als Administrator im App-Menü der Workbench **Train LoRA**. Wählen Sie ein installiertes SDXL-Basismodell im Diffusers-Format mit Gewichten im SafeTensors-Format.
+
+1. Wählen Sie ein **Board** aus der Galerie oder ein Verzeichnis (**Directory**) auf dem Server mit bis zu 1.024 Bildern. Für `lora_training/datasets/portraits` geben Sie bei der Standardkonfiguration `portraits` ein. Zu jeder PNG-, JPEG- oder WebP-Datei können Sie eine gleichnamige UTF-8-Textdatei mit einer Bildbeschreibung von bis zu 16 KiB ablegen, etwa `01.png` und `01.txt`.
+2. Wählen Sie **Load images**, bearbeiten Sie die Bildbeschreibungen und geben Sie bei Bedarf ein Auslösewort ein. Invoke setzt es an den Anfang jeder Bildbeschreibung.
+3. Geben Sie einen Ausgabenamen ein. Lassen Sie **Queue ID** leer, um `lora_training_queue_id` zu verwenden (anfangs `default`). Eine separate Warteschlange nutzt dieselben Geräte. Legen Sie unter **Advanced settings** fest, wie oft Checkpoints gespeichert und Vorschaubilder erzeugt werden. Verwenden Sie für die CPU `adamw` und die Genauigkeit `auto`.
+4. Wählen Sie **Start training**. Sie können die Verlustkurve verfolgen, Vorschaubilder prüfen oder das Training abbrechen. Bei automatischer Installation wählen Sie nach Abschluss des Trainings in Generate ein SDXL-Modell und dann **Use in Generate**.
+
+Pro Lauf können Sie bis zu 100 regelmäßige Checkpoints speichern und bis zu 1.000 Vorschaubilder erstellen. Geben Sie bis zu 16 Prompts mit je höchstens 2.048 Zeichen ein. Bei jedem Vorschauintervall entsteht ein Bild pro Prompt. Bleibt die Liste leer, verwendet Invoke die erste Bildbeschreibung.
+
+Jeder Lauf hat einen eigenen Ordner unter `lora_training_dir`. Er enthält `loss.csv`, die gespeicherten Checkpoints und Vorschaubilder sowie nach erfolgreichem Training die fertige `.safetensors`-Datei. Lassen Sie diese Datei an ihrem Speicherort, wenn Sie sie zur Modellbibliothek hinzugefügt haben.
+
 ## Control Layers
 
 SDXL unterstützt **ControlNet**- und **T2I-Adapter**-Modelle als Control Layers auf dem Canvas. Ein Control Layer

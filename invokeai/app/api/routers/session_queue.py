@@ -4,13 +4,17 @@ from typing import Any, Optional, TypeVar
 
 from fastapi import Body, HTTPException, Path, Query
 from fastapi.routing import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from invokeai.app.api.auth_dependencies import AdminUserOrDefault, CurrentUserOrDefault
 from invokeai.app.api.dependencies import ApiDependencies
 from invokeai.app.api.routers.image_move_maintenance import assert_image_move_maintenance_inactive
 from invokeai.app.api.routers.working_memory import coded_conflict
 from invokeai.app.invocations.fields import ImageField, VideoField
+from invokeai.app.invocations.lora_training import LoRATrainInvocation
+from invokeai.app.services.board_access.board_access_common import BoardAccessDeniedError
+from invokeai.app.services.board_records.board_records_common import BoardRecordNotFoundException
+from invokeai.app.services.lora_training import LoRATrainingOptions, dataset_fingerprint, training_dataset
 from invokeai.app.services.progress_previews.progress_previews_common import ProgressPreviewDTO
 from invokeai.app.services.session_processor.session_processor_common import SessionProcessorStatus
 from invokeai.app.services.session_queue.session_queue_common import (
@@ -50,6 +54,7 @@ from invokeai.app.services.working_memory_calibration.working_memory_calibration
     CalibrationStoreError,
     is_reserved_origin,
 )
+from invokeai.backend.training import LoRADatasetSpec, resolve_training_queue_id
 
 session_queue_router = APIRouter(prefix="/v1/queue", tags=["queue"])
 
@@ -258,6 +263,65 @@ def get_queue_item_for_mutation(queue_id: str, item_id: int, current_user: Curre
         raise HTTPException(status_code=403, detail=f"You do not have permission to mutate queue item {item_id}")
 
     return queue_item
+
+
+class LoRATrainingSubmission(LoRATrainingOptions):
+    queue_id: str | None = Field(default=None, min_length=1, max_length=255)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+class LoRADatasetPreviewItem(BaseModel):
+    name: str
+    caption: str
+
+
+class LoRADatasetPreview(BaseModel):
+    samples: list[LoRADatasetPreviewItem]
+    fingerprint: str
+    default_queue_id: str
+
+
+@session_queue_router.post("/lora_training/dataset", operation_id="preview_lora_dataset")
+def preview_lora_dataset(dataset: LoRADatasetSpec, current_user: AdminUserOrDefault) -> LoRADatasetPreview:
+    services = ApiDependencies.invoker.services
+    try:
+        items = training_dataset(services, current_user.user_id, dataset)
+    except (BoardAccessDeniedError, PermissionError) as exc:
+        raise HTTPException(status_code=403, detail="Dataset access denied") from exc
+    except BoardRecordNotFoundException as exc:
+        raise HTTPException(status_code=404, detail="Board not found") from exc
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid or unreadable training dataset") from exc
+    return LoRADatasetPreview(
+        samples=[LoRADatasetPreviewItem(name=item.image_path.name, caption=item.caption) for item in items],
+        fingerprint=dataset_fingerprint(items),
+        default_queue_id=resolve_training_queue_id(
+            None, default_queue_id=services.configuration.lora_training_queue_id
+        ),
+    )
+
+
+@session_queue_router.post("/lora_training", operation_id="enqueue_lora_training")
+async def enqueue_lora_training(
+    submission: LoRATrainingSubmission, current_user: AdminUserOrDefault
+) -> EnqueueBatchResult:
+    config = ApiDependencies.invoker.services.configuration
+    try:
+        queue_id = resolve_training_queue_id(submission.queue_id, default_queue_id=config.lora_training_queue_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if "/" in queue_id or queue_id in {".", ".."}:
+        raise HTTPException(status_code=422, detail="Invalid queue ID")
+    options = LoRATrainingOptions.model_validate(submission.model_dump(exclude={"queue_id", "idempotency_key"}))
+    node = LoRATrainInvocation(id="train", options=options)
+    # The receipt hash includes the graph id. Keep retries identical across requests.
+    batch = Batch(
+        idempotency_key=submission.idempotency_key,
+        origin="lora_training",
+        destination="lora_training",
+        graph=Graph(id="lora_training", nodes={node.id: node}),
+    )
+    return await enqueue_batch(current_user=current_user, queue_id=queue_id, batch=batch, prepend=False)
 
 
 @session_queue_router.post(

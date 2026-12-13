@@ -36,7 +36,7 @@ vi.mock('./GenerationUiContext', () => ({
       }),
     models: { getBaseLabel: (base: string) => ({ 'sd-1': 'SD 1.x', sdxl: 'SDXL' })[base] ?? base },
     project: { invocationSourceId: harness.invocationSourceId },
-    sectionPreferences: { sectionsOpen: { render: true }, setSectionsOpen: vi.fn() },
+    sectionPreferences: { sectionsOpen: {}, setSectionsOpen: vi.fn() },
   }),
 }));
 
@@ -101,7 +101,7 @@ void i18n.use(initReactI18next).init({
             recentSeeds: 'Recent seeds',
             render: 'Render',
             resetToDefault: 'Reset to default',
-            scheduler: 'Scheduler',
+            scheduler: 'Sampler / Scheduler',
             sectionMenu: {
               resetStepsAndGuidance: 'Reset steps and {{guidance}} to model defaults',
               resetStepsAndGuidanceBase: 'Reset steps and {{guidance}} to {{base}} defaults',
@@ -399,6 +399,7 @@ describe('GenerateRenderSection model-family tuning', () => {
 
     it('commits a typed list only when the field loses focus, then shows it unique and ascending', async () => {
       const onCommit = await render(mossImageModel, {}, true);
+      expect(host?.querySelector('[aria-label="Sampler / Scheduler"]')).toBeNull();
 
       expect(input()?.value).toBe('22');
       expect(input()?.disabled).toBe(false);
@@ -445,6 +446,16 @@ describe('GenerateRenderSection title defaults', () => {
     act(() => {
       title().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
+
+  it('shows sampling controls by default and includes the selected sampler in the summary', async () => {
+    const onCommit = await render(sd1Model, { scheduler: 'euler' }, true);
+    const sampler = page.getByRole('combobox', { name: 'Sampler / Scheduler' });
+    await expect.element(sampler).toBeVisible();
+    await act(() => userEvent.click(sampler));
+    await act(() => userEvent.click(page.getByRole('option', { name: 'DPM++ 2M Karras', exact: true })));
+    expect(onCommit).toHaveBeenLastCalledWith({ scheduler: 'dpmpp_2m_k' });
+    expect(summaryText()).toContain('DPM++ 2M Karras');
+  });
 
   it('marks steps, CFG and scheduler off the model defaults, and resets those three only', async () => {
     const defaults = getDefaultGenerateSettings(sd1Model);

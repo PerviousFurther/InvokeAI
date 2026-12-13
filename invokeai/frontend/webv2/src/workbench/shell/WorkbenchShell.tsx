@@ -489,7 +489,7 @@ export const WorkbenchShell = () => {
             </Flex>
 
             <BottomPanel />
-            <StatusBar dropState={bottomDropState} />
+            <StatusBar dropState={bottomDropState} iconsOnly={isCompactLayout} />
           </Flex>
           <FloatingWidgetLayer />
           <GalleryDragCursor />

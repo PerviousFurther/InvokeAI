@@ -5,6 +5,7 @@ import {
   Box,
   HStack,
   Icon,
+  Stack,
   Text,
   type RecipeVariantProps,
   type SystemStyleObject,
@@ -12,6 +13,22 @@ import {
   VisuallyHidden,
 } from '@chakra-ui/react';
 import { chipRecipe } from '@theme/recipes';
+import { createContext, use } from 'react';
+
+export const StatusWidgetIconsOnly = createContext(false);
+
+/** The same details appear in a dense hover tooltip or a larger, tappable status bar popover. */
+export const StatusWidgetDetails = ({ children, title }: { children: ReactNode; title: string }) => {
+  const iconsOnly = use(StatusWidgetIconsOnly);
+  return (
+    <Stack gap="2" color={iconsOnly ? 'fg' : 'fg.subtle'} fontSize={iconsOnly ? 'lg' : 'xs'}>
+      <Text color="fg" fontSize={iconsOnly ? 'lg' : 'md'} fontWeight="700">
+        {title}
+      </Text>
+      {children}
+    </Stack>
+  );
+};
 
 /** Presence turns on the bar; a null `value` renders it as a full quiet fill. */
 export interface StatusWidgetChipProgress {
@@ -70,13 +87,14 @@ export const StatusWidgetChip = ({
   progress?: StatusWidgetChipProgress;
   tone?: NonNullable<RecipeVariantProps<typeof chipRecipe>>['tone'];
 }) => {
+  const iconsOnly = use(StatusWidgetIconsOnly);
   const recipe = useRecipe({ recipe: chipRecipe });
 
   return (
     <HStack css={recipe({ tone })} position={progress ? 'relative' : undefined}>
       {hiddenLabel ? <VisuallyHidden>{hiddenLabel}</VisuallyHidden> : null}
-      <Icon as={icon} boxSize="3" />
-      <Text whiteSpace="nowrap">{children}</Text>
+      <Icon as={icon} boxSize={iconsOnly ? '4' : '3'} />
+      {iconsOnly ? <VisuallyHidden>{children}</VisuallyHidden> : <Text whiteSpace="nowrap">{children}</Text>}
       {progress ? (
         <Box aria-hidden="true" css={PROGRESS_CLIP_SX}>
           <Box css={PROGRESS_TRACK_SX}>

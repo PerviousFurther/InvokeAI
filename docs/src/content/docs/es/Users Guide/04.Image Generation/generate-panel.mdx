@@ -12,7 +12,7 @@ Esta página describe en detalle cada sección del panel **Generate**. Para un p
 
 ## Trabajar con las secciones
 
-Debajo del modelo y del prompt, los ajustes del panel se agrupan en secciones, como **Size**, **Guidance**, **Render** y **Advanced**. Los paneles **Upscale** y **Video** usan las mismas secciones.
+Debajo del modelo y del prompt, los ajustes del panel se agrupan en secciones, como **Size**, **Render**, **Guidance** y **Advanced**. Los paneles **Upscale** y **Video** usan las mismas secciones.
 
 * **Abre y pliega** una sección haciendo clic en su título, la pestaña con el chevrón. El panel recuerda qué secciones mantienes abiertas. Mientras te desplazas por una sección abierta, su título permanece fijado en la parte superior del panel.
 * Haz **Alt-clic** en un título para abrir esa sección y plegar todas las demás secciones del panel. Haz **Shift-clic** en un título para abrir todas las secciones, o para plegarlas todas cuando ya están todas abiertas.
@@ -46,7 +46,7 @@ Los modelos dan sus mejores resultados cerca de su tamaño óptimo. Las imágene
 
 ## Ajustes de renderizado
 
-La sección **Render** controla cómo se genera la imagen. Cada control deslizante tiene una marca en el valor recomendado del modelo. Un campo que has cambiado muestra el punto de restablecimiento a su izquierda (consulta [Trabajar con las secciones](#working-with-sections)); también puedes hacer doble clic en un control deslizante para restablecerlo.
+La sección **Render** se abre de forma predeterminada. Si el modelo permite elegir un muestreador, el encabezado muestra el que has elegido incluso cuando contraes la sección. Cada control deslizante tiene una marca en el valor recomendado del modelo. Un campo que has cambiado muestra el punto de restablecimiento a su izquierda (consulta [Trabajar con las secciones](#working-with-sections)); también puedes hacer doble clic en un control deslizante para restablecerlo.
 
 ### Steps
 
@@ -58,7 +58,7 @@ La sección **Render** controla cómo se genera la imagen. Cada control deslizan
 
 ### Scheduler
 
-El **Scheduler** es el algoritmo que decide cuánto ruido eliminar en cada paso. Los schedulers difieren en velocidad, en cuántos pasos necesitan y en el carácter del resultado. Euler, la familia DPM++ y UniPC son buenas opciones de uso general; LCM es solo para LCM y modelos destilados similares. La lista de schedulers depende del modelo, y algunos modelos usan una programación fija y no muestran este campo. Cuando has elegido otro scheduler, el punto a la izquierda del campo vuelve al predeterminado: la elección propia del modelo cuando establece una y, si no, la de su familia.
+Usa **Sampler / Scheduler** para elegir cómo se elimina el ruido en cada paso. Los schedulers difieren en velocidad, en cuántos pasos necesitan y en el carácter del resultado. Euler, la familia DPM++ y UniPC son buenas opciones de uso general; LCM es solo para LCM y modelos destilados similares. La lista de schedulers depende del modelo, y algunos modelos usan una programación fija y no muestran este campo. Cuando has elegido otro scheduler, el punto a la izquierda del campo vuelve al predeterminado: la elección propia del modelo cuando establece una y, si no, la de su familia.
 
 ### Seed
 
