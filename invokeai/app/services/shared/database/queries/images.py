@@ -70,6 +70,13 @@ _RECORD_NAMES = tuple(column.name for column in _RECORD)
 _GET = select(*_RECORD).where(_I.image_name == bindparam("image_name"))
 _GET_USER_ID = select(_I.user_id).where(_I.image_name == bindparam("image_name"))
 _GET_METADATA = select(_I.metadata).where(_I.image_name == bindparam("image_name"))
+_BOARD_TRAINING_IMAGES = (
+    select(_I.image_name, _I.image_subfolder, _I.metadata)
+    .join(board_images, _BI.image_name == _I.image_name)
+    .where(_BI.board_id == bindparam("board_id"), _I.is_intermediate == false())
+    .order_by(_I.image_name)
+    .limit(bindparam("limit"))
+)
 _GET_CREATED_AT = select(_I.created_at).where(_I.image_name == bindparam("image_name"))
 _EXISTS = select(literal(1)).where(_I.image_name == bindparam("image_name"))
 _SUBFOLDERS = select(_I.image_name, _I.image_subfolder).where(
@@ -308,6 +315,14 @@ class ImageQueries(QueryModule):
         """Whether the image exists, and its metadata as stored: JSON text, or None."""
         row = conn.execute(_GET_METADATA, {"image_name": image_name}).first()
         return (False, None) if row is None else (True, row[0])
+
+    @read
+    def board_training_images(
+        self, conn: Connection, board_id: str, limit: int
+    ) -> list[tuple[str, str, Optional[str]]]:
+        """Read names, locations and caption metadata together from an authorized board."""
+        rows = conn.execute(_BOARD_TRAINING_IMAGES, {"board_id": board_id, "limit": limit})
+        return [(row[0], row[1], row[2]) for row in rows]
 
     @read
     def exists(self, conn: Connection, image_name: str) -> bool:

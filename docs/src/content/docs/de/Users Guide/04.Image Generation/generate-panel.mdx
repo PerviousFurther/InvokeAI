@@ -12,7 +12,7 @@ Diese Seite beschreibt jeden Abschnitt des Panels **Generate** im Detail. Eine e
 
 ## Mit Abschnitten arbeiten
 
-Unterhalb von Modell und Prompt sind die Einstellungen des Panels in Abschnitte gruppiert, etwa **Size**, **Guidance**, **Render** und **Advanced**. Die Panels **Upscale** und **Video** verwenden dieselben Abschnitte.
+Unterhalb von Modell und Prompt sind die Einstellungen des Panels in Abschnitte gruppiert, etwa **Size**, **Render**, **Guidance** und **Advanced**. Die Panels **Upscale** und **Video** verwenden dieselben Abschnitte.
 
 * **Öffnen und einklappen** Sie einen Abschnitt, indem Sie auf seinen Titel klicken, den Reiter mit dem Pfeil. Das Panel merkt sich, welche Abschnitte Sie geöffnet lassen. Während Sie durch einen geöffneten Abschnitt scrollen, bleibt sein Titel oben im Panel fixiert.
 * **Alt-Klicken** Sie auf einen Titel, um diesen Abschnitt zu öffnen und alle anderen Abschnitte im Panel einzuklappen. **Shift-Klicken** Sie auf einen Titel, um alle Abschnitte zu öffnen oder sie alle einzuklappen, wenn bereits alle geöffnet sind.
@@ -46,7 +46,7 @@ Modelle liefern ihre besten Ergebnisse nahe ihrer optimalen Größe. Viel größ
 
 ## Render-Einstellungen
 
-Der Abschnitt **Render** steuert, wie das Bild generiert wird. Jeder Schieberegler hat eine Markierung beim empfohlenen Wert des Modells. Ein Feld, das Sie geändert haben, zeigt links daneben den Zurücksetzen-Punkt (siehe [Mit Abschnitten arbeiten](#working-with-sections)); Sie können einen Schieberegler auch per Doppelklick zurücksetzen.
+Der Abschnitt **Render** ist standardmäßig geöffnet. Wenn das Modell mehrere Sampler zur Auswahl bietet, zeigt die Kopfzeile den gewählten Sampler auch bei eingeklapptem Abschnitt an. Jeder Schieberegler hat eine Markierung beim empfohlenen Wert des Modells. Ein Feld, das Sie geändert haben, zeigt links daneben den Zurücksetzen-Punkt (siehe [Mit Abschnitten arbeiten](#working-with-sections)); Sie können einen Schieberegler auch per Doppelklick zurücksetzen.
 
 ### Schritte
 
@@ -58,7 +58,7 @@ Der Abschnitt **Render** steuert, wie das Bild generiert wird. Jeder Schieberegl
 
 ### Scheduler
 
-Der **Scheduler** ist der Algorithmus, der entscheidet, wie viel Rauschen bei jedem Schritt entfernt wird. Scheduler unterscheiden sich in der Geschwindigkeit, in der Anzahl der benötigten Schritte und im Charakter des Ergebnisses. Euler, die DPM++-Familie und UniPC sind gute Allzweck-Optionen; LCM ist nur für LCM- und ähnliche destillierte Modelle gedacht. Die Liste der Scheduler hängt vom Modell ab, und manche Modelle verwenden einen festen Ablauf und zeigen dieses Feld nicht an. Wenn Sie einen anderen Scheduler gewählt haben, schaltet der Punkt links neben dem Feld zurück auf den Standard: die eigene Wahl des Modells, wenn es eine festlegt, andernfalls die seiner Familie.
+Unter **Sampler / Scheduler** wählen Sie, wie bei jedem Schritt Rauschen entfernt wird. Scheduler unterscheiden sich in der Geschwindigkeit, in der Anzahl der benötigten Schritte und im Charakter des Ergebnisses. Euler, die DPM++-Familie und UniPC sind gute Allzweck-Optionen; LCM ist nur für LCM- und ähnliche destillierte Modelle gedacht. Die Liste der Scheduler hängt vom Modell ab, und manche Modelle verwenden einen festen Ablauf und zeigen dieses Feld nicht an. Wenn Sie einen anderen Scheduler gewählt haben, schaltet der Punkt links neben dem Feld zurück auf den Standard: die eigene Wahl des Modells, wenn es eine festlegt, andernfalls die seiner Familie.
 
 ### Seed
 

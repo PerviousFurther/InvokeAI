@@ -1,8 +1,9 @@
 import type { WidgetViewProps } from '@workbench/widgetContracts';
 import type { TFunction } from 'i18next';
 
-import { Stack, Text } from '@chakra-ui/react';
+import { Text } from '@chakra-ui/react';
 import { getDeterminateProgressPercent } from '@features/queue/contracts';
+import { StatusWidgetDetails } from '@platform/ui/StatusWidgetChip';
 import { useQueueChromeActivity } from '@workbench/queue-integration/useActiveQueueProgress';
 import { StatusWidgetChip } from '@workbench/widget-frame';
 import { CloudOffIcon, ListOrderedIcon, PauseIcon } from 'lucide-react';
@@ -39,26 +40,17 @@ export const QueueStatusWidgetView = ({ presentation }: WidgetViewProps) => {
 
   if (presentation === 'tooltip') {
     return (
-      <Stack gap="2">
-        <Text fontSize="md" fontWeight="700">
-          {t('widgets.labels.queueStatus')}
-        </Text>
-        <Text color="fg.subtle" fontSize="xs">
-          {showPercent ? `${label} · ${percent}%` : label}
-        </Text>
-        {detail ? (
-          <Text color="fg.subtle" fontSize="xs">
-            {detail}
-          </Text>
-        ) : null}
+      <StatusWidgetDetails title={t('widgets.labels.queueStatus')}>
+        <Text>{showPercent ? `${label} · ${percent}%` : label}</Text>
+        {detail ? <Text>{detail}</Text> : null}
         {elsewhere > 0 ? (
-          <Text color="fg.subtle" fontSize="xs">
+          <Text>
             {t(summary.total === 0 ? 'topbar.queue.queuedElsewhere' : 'topbar.queue.alsoQueuedElsewhere', {
               count: elsewhere,
             })}
           </Text>
         ) : null}
-      </Stack>
+      </StatusWidgetDetails>
     );
   }
 

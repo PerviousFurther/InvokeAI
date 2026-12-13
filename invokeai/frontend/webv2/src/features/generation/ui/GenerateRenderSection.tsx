@@ -634,6 +634,8 @@ export const GenerateRenderSection = ({
   const settings = useExternalStoreSelector(draft.subscribe, draft.getSnapshot, selectRenderSettings);
   const modelDefaults = selectedModel ? getDefaultGenerateSettings(selectedModel) : null;
   const uiPolicy = getGenerationUiPolicy(selectedModel);
+  const schedulerOptions = uiPolicy.schedulerVisible ? getSchedulerOptions(selectedModel, settings.scheduler) : null;
+  const schedulerLabel = schedulerOptions?.find((option) => option.value === settings.scheduler)?.label;
   const familyBase = selectedModel && selectedModel.type !== 'external_image_generator' ? selectedModel.base : null;
   const isIdeogram4 = familyBase === 'ideogram-4';
   const sampling = isIdeogram4
@@ -696,6 +698,24 @@ export const GenerateRenderSection = ({
 
   const renderFields = (strengthField: ReactNode) => (
     <>
+      {schedulerOptions ? (
+        <GenerateFieldContextMenu
+          fieldLabel={t('widgets.generate.scheduler')}
+          copyValue={() => settings.scheduler}
+          isAtDefault={modelDefaults !== null && settings.scheduler === modelDefaults.scheduler}
+          resetLabel={resetLabel('scheduler')}
+          onReset={modelDefaults ? () => onCommit({ scheduler: modelDefaults.scheduler }) : undefined}
+        >
+          <Field hint="scheduler" label={t('widgets.generate.scheduler')} labelPlacement="inside">
+            <Combobox
+              aria-label={t('widgets.generate.scheduler')}
+              options={schedulerOptions}
+              value={settings.scheduler}
+              onValueChange={(scheduler) => onCommit({ scheduler })}
+            />
+          </Field>
+        </GenerateFieldContextMenu>
+      ) : null}
       {!isIdeogram4 ? (
         <>
           <GenerateFieldContextMenu
@@ -771,24 +791,6 @@ export const GenerateRenderSection = ({
       ) : null}
       {familyBase === 'flux' ? <FluxDypeFields settings={settings} onCommit={onCommit} /> : null}
       {familyBase === 'flux3' ? <Flux3PromptUpsamplerField settings={settings} onCommit={onCommit} /> : null}
-      {uiPolicy.schedulerVisible ? (
-        <GenerateFieldContextMenu
-          fieldLabel={t('widgets.generate.scheduler')}
-          copyValue={() => settings.scheduler}
-          isAtDefault={modelDefaults !== null && settings.scheduler === modelDefaults.scheduler}
-          resetLabel={resetLabel('scheduler')}
-          onReset={modelDefaults ? () => onCommit({ scheduler: modelDefaults.scheduler }) : undefined}
-        >
-          <Field hint="scheduler" label={t('widgets.generate.scheduler')} labelPlacement="inside">
-            <Combobox
-              aria-label={t('widgets.generate.scheduler')}
-              options={getSchedulerOptions(selectedModel, settings.scheduler)}
-              value={settings.scheduler}
-              onValueChange={(scheduler) => onCommit({ scheduler })}
-            />
-          </Field>
-        </GenerateFieldContextMenu>
-      ) : null}
       {isIdeogram4 ? <Ideogram4SamplingFields settings={settings} onCommit={onCommit} /> : null}
       {uiPolicy.seedVisible ? <SeedField settings={settings} onCommit={onCommit} /> : null}
       {familyBase === 'krea-2' ? <Krea2SeedVarianceFields settings={settings} onCommit={onCommit} /> : null}
@@ -799,10 +801,16 @@ export const GenerateRenderSection = ({
   const renderSection = (canvas: CanvasDenoisingStrength | null) => (
     <GenerateCollapsibleSection
       label={t('widgets.generate.render')}
-      defaultOpen={false}
+      defaultOpen
       isChanged={modelDefaultsPatch !== null && !isAtModelDefaults}
       sectionId="render"
-      summary={[sampling.steps, `${guidanceLabel} ${sampling.guidanceScale}`, canvas?.summary, seedSummary]}
+      summary={[
+        schedulerLabel,
+        sampling.steps,
+        `${guidanceLabel} ${sampling.guidanceScale}`,
+        canvas?.summary,
+        seedSummary,
+      ]}
       onReset={modelDefaultsPatch ? () => onCommit(modelDefaultsPatch) : undefined}
       // The seed, strength and family fields keep their values: only these have model defaults to return to.
       resetLabel={sectionResetLabel}

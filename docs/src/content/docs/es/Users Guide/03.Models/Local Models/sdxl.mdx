@@ -132,6 +132,19 @@ y ampliar imágenes en el Canvas. No hay ningún modelo de inpainting de SDXL en
 - Se admiten **embeddings de textual inversion** para SDXL en los prompts positivo y negativo. Escribe `<`
   en un cuadro de prompt para elegir entre los embeddings compatibles que tengas instalados.
 
+### Entrenar un LoRA de SDXL
+
+Como administrador, abre **Train LoRA** en el menú de la aplicación de Workbench. Elige un modelo base de SDXL instalado en formato Diffusers con pesos en formato SafeTensors.
+
+1. Elige un tablero de la galería (**Board**) o un directorio del servidor (**Directory**) con hasta 1024 imágenes. Para `lora_training/datasets/portraits` con la configuración predeterminada, escribe `portraits`. Puedes acompañar cada archivo PNG, JPEG o WebP con un archivo UTF-8 de hasta 16 KiB que describa la imagen, por ejemplo, `01.png` y `01.txt`.
+2. Selecciona **Load images**, edita las descripciones y añade una palabra de activación si lo deseas. Invoke la coloca al principio de cada descripción.
+3. Escribe un nombre de salida. Deja **Queue ID** en blanco para usar `lora_training_queue_id` (inicialmente `default`). Una cola independiente comparte los mismos dispositivos. En **Advanced settings**, elige con qué frecuencia guardar checkpoints y generar vistas previas. En CPU, usa `adamw` y la precisión `auto`.
+4. Selecciona **Start training** para seguir la curva de pérdida, revisar las vistas previas o cancelar. Si activaste la instalación automática, al terminar el entrenamiento selecciona un modelo SDXL en Generate y elige **Use in Generate**.
+
+Cada entrenamiento permite guardar hasta 100 checkpoints periódicos y generar hasta 1000 vistas previas. Escribe hasta 16 prompts de muestra de un máximo de 2048 caracteres cada uno. En cada intervalo se genera una imagen por prompt. Si dejas la lista vacía, Invoke usa la primera descripción.
+
+Cada entrenamiento tiene su propia carpeta en `lora_training_dir`. Contiene `loss.csv`, los checkpoints y vistas previas guardados y, si el entrenamiento termina correctamente, el archivo `.safetensors` final. Conserva este archivo en su ubicación si lo añadiste a la biblioteca de modelos.
+
 ## Capas de control
 
 SDXL admite modelos **ControlNet** y **T2I-Adapter** como capas de control en el Canvas. Una capa de control

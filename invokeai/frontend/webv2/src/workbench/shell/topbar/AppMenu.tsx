@@ -33,11 +33,12 @@ import {
   TypeIcon,
   UsersIcon,
 } from 'lucide-react';
-import { useCallback, useRef, useState, type ComponentType, type ElementType } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState, type ComponentType, type ElementType } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TopbarMenuChevron } from './TopbarMenuChevron';
 
+const Training = lazy(() => import('./Training').then((module) => ({ default: module.Training })));
 const MENU_POSITIONING = { placement: 'bottom-start' } as const;
 const DISCORD_URL = 'https://discord.gg/ZmtBAhwWhy';
 // Loaded on trigger hover or focus, so neither the chunk nor its request is part of route startup.
@@ -51,6 +52,9 @@ export const AppMenu = () => {
   const openWorkbenchWidget = useOpenWorkbenchWidget();
   const queuedCount = useActiveProjectSelector((project) => getQueueSummary(project.queue.items).total);
 
+  const [training, setTraining] = useState<'hidden' | 'open' | null>(null);
+  const openTraining = useCallback(() => setTraining('open'), []);
+  const closeTraining = useCallback(() => setTraining('hidden'), []);
   const openLaunchpad = useCallback(() => {
     void navigate({ to: '/' });
   }, [navigate]);
@@ -99,108 +103,121 @@ export const AppMenu = () => {
   );
 
   return (
-    <Menu.Root lazyMount positioning={MENU_POSITIONING} onOpenChange={handleOpenChange}>
-      <Menu.Trigger asChild>
-        <IconButton
-          ref={triggerRef}
-          aria-label={t('topbar.appMenu.open')}
-          className="group"
-          pe="1.5"
-          size="lg"
-          variant="ghost"
-          onFocus={preloadDonationMenuItem}
-          onPointerEnter={preloadDonationMenuItem}
-        >
-          <AppMenuGlyph />
-        </IconButton>
-      </Menu.Trigger>
-      <Portal>
-        <Menu.Positioner>
-          <MenuContent minW="15rem">
-            <MenuHeadingGroup label="Invoke" trailing={`v${APP_VERSION}`}>
-              <Menu.Item value="launchpad" onClick={openLaunchpad}>
-                <Icon as={HouseIcon} boxSize="3.5" />
-                <Menu.ItemText>{t('topbar.appMenu.launchpad')}</Menu.ItemText>
-              </Menu.Item>
-              <ShortcutMenuItem
-                commandId="app.openSettings"
-                icon={SettingsIcon}
-                label={t('common.settings')}
-                value="settings"
-                onClick={openSettings}
-              />
-              <ShortcutMenuItem
-                commandId={OPEN_COMMAND_PALETTE_HOTKEY.commandId}
-                icon={SearchIcon}
-                label={t('commandPalette.buttonLabel')}
-                value="command-palette"
-                onClick={openPalette}
-              />
-            </MenuHeadingGroup>
-            <Menu.Separator />
-            <Menu.ItemGroup>
-              <Menu.ItemGroupLabel>{t('topbar.appMenu.manage')}</Menu.ItemGroupLabel>
-              <Menu.Item value="projects" onClick={openProjects}>
-                <Icon as={FolderIcon} boxSize="3.5" />
-                <Menu.ItemText>{t('launchpad.sections.projects')}</Menu.ItemText>
-              </Menu.Item>
-              {canManageModels ? (
-                <Menu.Item value="models" onClick={openModels}>
-                  <Icon as={BoxIcon} boxSize="3.5" />
-                  <Menu.ItemText>{t('launchpad.sections.models')}</Menu.ItemText>
+    <>
+      <Menu.Root lazyMount positioning={MENU_POSITIONING} onOpenChange={handleOpenChange}>
+        <Menu.Trigger asChild>
+          <IconButton
+            ref={triggerRef}
+            aria-label={t('topbar.appMenu.open')}
+            className="group"
+            pe="1.5"
+            size="lg"
+            variant="ghost"
+            onFocus={preloadDonationMenuItem}
+            onPointerEnter={preloadDonationMenuItem}
+          >
+            <AppMenuGlyph />
+          </IconButton>
+        </Menu.Trigger>
+        <Portal>
+          <Menu.Positioner>
+            <MenuContent minW="15rem">
+              <MenuHeadingGroup label="Invoke" trailing={`v${APP_VERSION}`}>
+                <Menu.Item value="launchpad" onClick={openLaunchpad}>
+                  <Icon as={HouseIcon} boxSize="3.5" />
+                  <Menu.ItemText>{t('topbar.appMenu.launchpad')}</Menu.ItemText>
                 </Menu.Item>
-              ) : null}
-              {canManageNodes ? (
-                <Menu.Item value="nodes" onClick={openNodes}>
-                  <Icon as={BlocksIcon} boxSize="3.5" />
-                  <Menu.ItemText>{t('launchpad.sections.nodes')}</Menu.ItemText>
+                <ShortcutMenuItem
+                  commandId="app.openSettings"
+                  icon={SettingsIcon}
+                  label={t('common.settings')}
+                  value="settings"
+                  onClick={openSettings}
+                />
+                <ShortcutMenuItem
+                  commandId={OPEN_COMMAND_PALETTE_HOTKEY.commandId}
+                  icon={SearchIcon}
+                  label={t('commandPalette.buttonLabel')}
+                  value="command-palette"
+                  onClick={openPalette}
+                />
+              </MenuHeadingGroup>
+              <Menu.Separator />
+              <Menu.ItemGroup>
+                <Menu.ItemGroupLabel>{t('topbar.appMenu.manage')}</Menu.ItemGroupLabel>
+                <Menu.Item value="projects" onClick={openProjects}>
+                  <Icon as={FolderIcon} boxSize="3.5" />
+                  <Menu.ItemText>{t('launchpad.sections.projects')}</Menu.ItemText>
                 </Menu.Item>
-              ) : null}
-              <Menu.Item value="fonts" onClick={openFonts}>
-                <Icon as={TypeIcon} boxSize="3.5" />
-                <Menu.ItemText>{t('launchpad.sections.fonts')}</Menu.ItemText>
-              </Menu.Item>
-              {canManageUsers ? (
-                <Menu.Item value="users" onClick={openUsers}>
-                  <Icon as={UsersIcon} boxSize="3.5" />
-                  <Menu.ItemText>{t('launchpad.sections.users')}</Menu.ItemText>
-                </Menu.Item>
-              ) : null}
-              <Menu.Item value="queue" onClick={openQueue}>
-                <Icon as={ListOrderedIcon} boxSize="3.5" />
-                <Menu.ItemText>{t('widgets.labels.queue')}</Menu.ItemText>
-                {queuedCount > 0 ? (
-                  <Badge colorPalette="accent" fontSize="xs" ms="auto" variant="surface">
-                    {queuedCount}
-                  </Badge>
+                {canManageModels ? (
+                  <Menu.Item value="models" onClick={openModels}>
+                    <Icon as={BoxIcon} boxSize="3.5" />
+                    <Menu.ItemText>{t('launchpad.sections.models')}</Menu.ItemText>
+                  </Menu.Item>
                 ) : null}
-              </Menu.Item>
-              <Menu.Item value="widgets" onClick={openWidgets}>
-                <Icon as={LayoutGridIcon} boxSize="3.5" />
-                <Menu.ItemText>{t('shell.widgets.menuItem')}</Menu.ItemText>
-              </Menu.Item>
-            </Menu.ItemGroup>
-            {DonationMenuItem ? <DonationMenuItem separated /> : null}
-            <Menu.Separator />
-            <HStack gap="0.5" px="0" py="0">
-              <AppMenuAction
-                icon={LightbulbFilamentIcon}
-                label={t('whatsNew.whatsNewInInvoke')}
-                value="whats-new"
-                onClick={openWhatsNew}
-              />
-              <AppMenuLink
-                href={DOCS_URL}
-                icon={BookOpenTextIcon}
-                label={t('topbar.appMenu.documentation')}
-                value="documentation"
-              />
-              <AppMenuLink href={DISCORD_URL} icon={DiscordIcon} label="Discord" value="discord" />
-            </HStack>
-          </MenuContent>
-        </Menu.Positioner>
-      </Portal>
-    </Menu.Root>
+                {canManageModels ? (
+                  <Menu.Item value="training" onClick={openTraining}>
+                    <Icon as={BoxIcon} boxSize="3.5" />
+                    <Menu.ItemText>{t('training.title')}</Menu.ItemText>
+                  </Menu.Item>
+                ) : null}
+                {canManageNodes ? (
+                  <Menu.Item value="nodes" onClick={openNodes}>
+                    <Icon as={BlocksIcon} boxSize="3.5" />
+                    <Menu.ItemText>{t('launchpad.sections.nodes')}</Menu.ItemText>
+                  </Menu.Item>
+                ) : null}
+                <Menu.Item value="fonts" onClick={openFonts}>
+                  <Icon as={TypeIcon} boxSize="3.5" />
+                  <Menu.ItemText>{t('launchpad.sections.fonts')}</Menu.ItemText>
+                </Menu.Item>
+                {canManageUsers ? (
+                  <Menu.Item value="users" onClick={openUsers}>
+                    <Icon as={UsersIcon} boxSize="3.5" />
+                    <Menu.ItemText>{t('launchpad.sections.users')}</Menu.ItemText>
+                  </Menu.Item>
+                ) : null}
+                <Menu.Item value="queue" onClick={openQueue}>
+                  <Icon as={ListOrderedIcon} boxSize="3.5" />
+                  <Menu.ItemText>{t('widgets.labels.queue')}</Menu.ItemText>
+                  {queuedCount > 0 ? (
+                    <Badge colorPalette="accent" fontSize="xs" ms="auto" variant="surface">
+                      {queuedCount}
+                    </Badge>
+                  ) : null}
+                </Menu.Item>
+                <Menu.Item value="widgets" onClick={openWidgets}>
+                  <Icon as={LayoutGridIcon} boxSize="3.5" />
+                  <Menu.ItemText>{t('shell.widgets.menuItem')}</Menu.ItemText>
+                </Menu.Item>
+              </Menu.ItemGroup>
+              {DonationMenuItem ? <DonationMenuItem separated /> : null}
+              <Menu.Separator />
+              <HStack gap="0.5" px="0" py="0">
+                <AppMenuAction
+                  icon={LightbulbFilamentIcon}
+                  label={t('whatsNew.whatsNewInInvoke')}
+                  value="whats-new"
+                  onClick={openWhatsNew}
+                />
+                <AppMenuLink
+                  href={DOCS_URL}
+                  icon={BookOpenTextIcon}
+                  label={t('topbar.appMenu.documentation')}
+                  value="documentation"
+                />
+                <AppMenuLink href={DISCORD_URL} icon={DiscordIcon} label="Discord" value="discord" />
+              </HStack>
+            </MenuContent>
+          </Menu.Positioner>
+        </Portal>
+      </Menu.Root>
+      {canManageModels && training ? (
+        <Suspense fallback={null}>
+          <Training open={training === 'open'} onClose={closeTraining} returnFocus={getTrigger} />
+        </Suspense>
+      ) : null}
+    </>
   );
 };
 

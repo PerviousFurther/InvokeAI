@@ -243,6 +243,23 @@ describe('CenterArea chrome layout', () => {
     );
   });
 
+  it('fits between both rails on a 320px phone and leaves controls clear of the scroll cues', async () => {
+    await render(<CenterArea />, 320 - 2 * 44);
+
+    const center = host!.querySelector<HTMLElement>('section')!;
+    expect(center.clientWidth).toBe(host!.clientWidth);
+    const islands = center.querySelectorAll<HTMLElement>('[data-center-chrome-island]');
+    expect(islands).toHaveLength(2);
+    for (const island of islands) {
+      const bounds = island.getBoundingClientRect();
+      expect(bounds.right).toBeLessThanOrEqual(host!.getBoundingClientRect().right);
+      // The first button needs at least 32px before the end cue.
+      await expect
+        .poll(() => island.querySelector('[data-overflow-cue="end"]')?.getBoundingClientRect().left)
+        .toBeGreaterThanOrEqual(bounds.left + 1 + 4 + 32);
+    }
+  });
+
   it('keeps the islands apart and inside the minimum center width, scrolling what does not fit', async () => {
     await render(<CenterArea />, 320);
     // Resize observations, and the cues they set, land before the second frame.

@@ -319,6 +319,13 @@ export const GenerateSettingsForm = ({
           onResetSize={commitSizeReset}
         />
 
+        <GenerateRenderSection
+          draft={draft}
+          selectedModel={selectedModel}
+          onCommit={commit}
+          onCommitImmediate={commitPatchImmediately}
+        />
+
         <GenerateGuidanceSection
           draft={draft}
           loraModels={loraModels}
@@ -328,13 +335,6 @@ export const GenerateSettingsForm = ({
           onCommitImmediate={commitPatchImmediately}
           onConceptCommit={commitDebouncedDraftUpdate}
           onReferenceCommit={commit}
-        />
-
-        <GenerateRenderSection
-          draft={draft}
-          selectedModel={selectedModel}
-          onCommit={commit}
-          onCommitImmediate={commitPatchImmediately}
         />
 
         <GenerateProviderOptionsSection draft={draft} selectedModel={selectedModel} onCommit={commit} />

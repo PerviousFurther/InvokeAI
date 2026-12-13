@@ -16,7 +16,7 @@ const QUEUE_ID = 'default';
 const QUEUE_MUTATION_CONCURRENCY = 8;
 /** The backend's per-request cap on hydrating items by id (`MAX_QUEUE_ITEM_IDS_PER_REQUEST`). */
 const QUEUE_ITEM_IDS_PER_REQUEST = 1000;
-const buildQueueUrl = (path = ''): string => `/api/v1/queue/${QUEUE_ID}/${path}`;
+const buildQueueUrl = (path = '', queueId = QUEUE_ID): string => `/api/v1/queue/${encodeURIComponent(queueId)}/${path}`;
 
 const buildQueryString = (params: Record<string, string | undefined>): string => {
   const searchParams = new URLSearchParams();
@@ -77,8 +77,8 @@ export const getNextQueueItem = (
     { signal }
   );
 
-export const getQueueItem = (itemId: number, signal?: AbortSignal): Promise<QueueServerItemDTO> =>
-  apiFetchJson<QueueServerItemDTO>(buildQueueUrl(`i/${itemId}`), { signal });
+export const getQueueItem = (itemId: number, signal?: AbortSignal, queueId = QUEUE_ID): Promise<QueueServerItemDTO> =>
+  apiFetchJson<QueueServerItemDTO>(buildQueueUrl(`i/${itemId}`, queueId), { signal });
 
 export const listAllQueueItems = (signal?: AbortSignal): Promise<QueueServerItemDTO[]> =>
   apiFetchJson<QueueServerItemDTO[]>(buildQueueUrl('list_all'), { signal });
@@ -140,12 +140,13 @@ export const getActiveQueueItemIds = async (
 const readQueueItemIdPages = async <T>(
   action: 'item_summaries_by_ids' | 'items_by_ids',
   itemIds: number[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  queueId = QUEUE_ID
 ): Promise<T[]> => {
   const results: T[] = [];
 
   for (let start = 0; start < itemIds.length; start += QUEUE_ITEM_IDS_PER_REQUEST) {
-    const page = await apiFetchJson<T[]>(buildQueueUrl(action), {
+    const page = await apiFetchJson<T[]>(buildQueueUrl(action, queueId), {
       body: JSON.stringify({ item_ids: itemIds.slice(start, start + QUEUE_ITEM_IDS_PER_REQUEST) }),
       method: 'POST',
       signal,
@@ -161,6 +162,16 @@ export const getQueueItemsByIds = (itemIds: number[], signal?: AbortSignal): Pro
   readQueueItemIdPages<QueueServerItemDTO>('items_by_ids', itemIds, signal);
 
 type QueueItemSummaryDTO = Pick<QueueServerItemDTO, 'item_id' | 'parent_item_id' | 'status'>;
+
+export const getQueueItemSummary = async (itemId: number, signal: AbortSignal, queueId: string) => {
+  const [summary] = await readQueueItemIdPages<Pick<QueueServerItemDTO, 'item_id' | 'batch_id' | 'status'>>(
+    'item_summaries_by_ids',
+    [itemId],
+    signal,
+    queueId
+  );
+  return summary;
+};
 
 /** The roots in `scope` whose status `include` accepts; deleting a root removes its whole workflow-call chain. */
 const readScopedRootIds = async (
@@ -263,8 +274,12 @@ export const cancelAll = (scope: QueueQueryScope = {}, signal?: AbortSignal): Pr
   });
 
 /** The item as the cancel left it: unchanged, and so not canceled, when it had already finished. */
-export const cancelQueueItem = (itemId: number, signal?: AbortSignal): Promise<QueueServerItemDTO> =>
-  apiFetchJson<QueueServerItemDTO>(buildQueueUrl(`i/${itemId}/cancel`), { method: 'PUT', signal });
+export const cancelQueueItem = (
+  itemId: number,
+  signal?: AbortSignal,
+  queueId = QUEUE_ID
+): Promise<QueueServerItemDTO> =>
+  apiFetchJson<QueueServerItemDTO>(buildQueueUrl(`i/${itemId}/cancel`, queueId), { method: 'PUT', signal });
 
 /** Cancels the scope in one server-side sweep; `keepCurrent` spares whatever is in progress. */
 export const cancelScopedQueueItems = async (

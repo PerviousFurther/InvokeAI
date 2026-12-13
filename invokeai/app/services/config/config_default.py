@@ -103,6 +103,7 @@ class InvokeAIAppConfig(BaseSettings):
         style_presets_dir: Path to directory for style presets.
         prompt_files_dir: Path to the directory holding prompt list files readable by the Prompts from File node. The node cannot read outside this directory.
         workflow_thumbnails_dir: Path to directory for workflow thumbnails.
+        lora_training_dir: Path to directory for LoRA training checkpoints, logs, and exported weights.
         log_handlers: Log handler. Valid options are "console", "file=<path>", "syslog=path|address:host:port", "http=<url>".
         log_format: Log format. Use "plain" for text-only, "color" for colorized output, "legacy" for 2.3-style logging and "syslog" for syslog-style.<br>Valid values: `plain`, `color`, `syslog`, `legacy`
         log_level: Emit logging messages at this level or higher.<br>Valid values: `debug`, `info`, `warning`, `error`, `critical`
@@ -151,6 +152,7 @@ class InvokeAIAppConfig(BaseSettings):
         session_queue_mode: Session queue mode. Use 'FIFO' for traditional first-in-first-out, or 'round_robin' to serve each user's jobs in turn. In single-user mode, FIFO is always used regardless of this setting.<br>Valid values: `FIFO`, `round_robin`
         clear_queue_on_startup: Empties session queue on startup. If true, disables `max_queue_history`.
         max_queue_history: Keep the last N completed, failed, and canceled queue items. Older items are deleted on startup. Set to 0 to prune all terminal items. Ignored if `clear_queue_on_startup` is true.
+        lora_training_queue_id: Default session queue ID for LoRA training jobs. Uses the shared 'default' queue unless overridden to isolate training into a dedicated queue.
         allow_nodes: List of nodes to allow. Omit to allow all.
         deny_nodes: List of nodes to deny. Omit to deny none.
         node_cache_size: How many cached nodes to keep in memory.
@@ -230,6 +232,7 @@ class InvokeAIAppConfig(BaseSettings):
     style_presets_dir:      Path = Field(default=Path("style_presets"),      description="Path to directory for style presets.")
     prompt_files_dir:              Path = Field(default=Path("prompt_files"), description="Path to the directory holding prompt list files readable by the Prompts from File node. The node cannot read outside this directory.")
     workflow_thumbnails_dir: Path = Field(default=Path("workflow_thumbnails"), description="Path to directory for workflow thumbnails.")
+    lora_training_dir:             Path = Field(default=Path("lora_training"), description="Path to directory for LoRA training checkpoints, logs, and exported weights.")
 
     # LOGGING
     log_handlers:             list[str] = Field(default=["console"],        description='Log handler. Valid options are "console", "file=<path>", "syslog=path|address:host:port", "http=<url>".')
@@ -294,6 +297,7 @@ class InvokeAIAppConfig(BaseSettings):
     session_queue_mode: SESSION_QUEUE_MODE = Field(default="round_robin",   description="Session queue mode. Use 'FIFO' for strict first-in-first-out, or 'round_robin' to serve each user's jobs in turn. In round-robin mode, priority orders each user's own jobs, but the user rotation takes precedence: one user's high-priority job does not preempt another user's turn. In single-user mode, jobs are served in submission order either way — except that on multi-GPU systems the default 'round_robin' allows same-priority jobs to be reordered slightly so a freed GPU prefers jobs whose models it already has loaded. Set 'FIFO' to disable that reordering and enforce strict submission order.")
     clear_queue_on_startup:        bool = Field(default=False,              description="Empties session queue on startup. If true, disables `max_queue_history`.")
     max_queue_history:      Optional[int] = Field(default=None, ge=0,        description="Keep the last N completed, failed, and canceled queue items. Older items are deleted on startup. Set to 0 to prune all terminal items. Ignored if `clear_queue_on_startup` is true.")
+    lora_training_queue_id:         str = Field(default="default", min_length=1, max_length=255, description="Default session queue ID for LoRA training jobs. Uses the shared 'default' queue unless overridden to isolate training into a dedicated queue.")
 
     # NODES
     allow_nodes:    Optional[list[str]] = Field(default=None,               description="List of nodes to allow. Omit to allow all.")
@@ -378,6 +382,14 @@ class InvokeAIAppConfig(BaseSettings):
         if isinstance(v, bool):
             return "on" if v else "off"
         return v
+
+    @field_validator("lora_training_queue_id")
+    @classmethod
+    def validate_lora_training_queue_id(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("lora_training_queue_id must not be empty or whitespace")
+        return stripped
 
     @field_validator("base_url")
     @classmethod
@@ -529,6 +541,11 @@ class InvokeAIAppConfig(BaseSettings):
     def workflow_thumbnails_path(self) -> Path:
         """Path to the workflow thumbnails directory, resolved to an absolute path.."""
         return self._resolve(self.workflow_thumbnails_dir)
+
+    @property
+    def lora_training_path(self) -> Path:
+        """Path to the LoRA training directory, resolved to an absolute path."""
+        return self._resolve(self.lora_training_dir)
 
     @property
     def convert_cache_path(self) -> Path:

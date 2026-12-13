@@ -376,6 +376,17 @@
       "validation": {}
     },
     {
+      "category": "PATHS",
+      "default": "lora_training",
+      "description": "Path to directory for LoRA training checkpoints, logs, and exported weights.",
+      "env_var": "INVOKEAI_LORA_TRAINING_DIR",
+      "literal_values": [],
+      "name": "lora_training_dir",
+      "required": false,
+      "type": "<class 'pathlib.Path'>",
+      "validation": {}
+    },
+    {
       "category": "LOGGING",
       "default": [
         "console"
@@ -767,6 +778,17 @@
       "validation": {}
     },
     {
+      "category": "DEVICE",
+      "default": true,
+      "description": "Automatically probe NVIDIA GPU capabilities (SM 7.5+ such as T4, A100, L4, H100) in a background thread on startup and dynamically enable hardware-appropriate inference optimizations for any setting not explicitly configured by the user (`async_weight_streaming`, `fp8_compute` on SM 8.9+, `int8_compute` on SM 8.0+ with Triton, and `first_block_cache_threshold` on SM 7.5 GPUs like T4). Set to `false` if you require strict cross-version seed reproducibility.",
+      "env_var": "INVOKEAI_AUTO_OPTIMIZE_GPU",
+      "literal_values": [],
+      "name": "auto_optimize_gpu",
+      "required": false,
+      "type": "<class 'bool'>",
+      "validation": {}
+    },
+    {
       "category": "GENERATION",
       "default": false,
       "description": "Whether to calculate guidance in serial instead of in parallel, lowering memory requirements.",
@@ -906,6 +928,17 @@
     },
     {
       "category": "GENERATION",
+      "default": 0.0,
+      "description": "Relative residual threshold for First-Block Cache (FBCache) step skipping during diffusion denoising. 0.0 disables caching (exact output); values around 0.05-0.12 skip redundant transformer blocks on similar consecutive steps for faster generation with minimal visual change.",
+      "env_var": "INVOKEAI_FIRST_BLOCK_CACHE_THRESHOLD",
+      "literal_values": [],
+      "name": "first_block_cache_threshold",
+      "required": false,
+      "type": "<class 'float'>",
+      "validation": {}
+    },
+    {
+      "category": "GENERATION",
       "default": 1,
       "description": "The compress_level setting of PIL.Image.save(), used for PNG encoding. All settings are lossless. 0 = no compression, 1 = fastest with slightly larger filesize, 9 = slowest with smallest filesize. 1 is typically the best setting.",
       "env_var": "INVOKEAI_PIL_COMPRESS_LEVEL",
@@ -960,6 +993,17 @@
       "name": "max_queue_history",
       "required": false,
       "type": "typing.Optional[int]",
+      "validation": {}
+    },
+    {
+      "category": "GENERATION",
+      "default": "default",
+      "description": "Default session queue ID for LoRA training jobs. Uses the shared 'default' queue unless overridden to isolate training into a dedicated queue.",
+      "env_var": "INVOKEAI_LORA_TRAINING_QUEUE_ID",
+      "literal_values": [],
+      "name": "lora_training_queue_id",
+      "required": false,
+      "type": "<class 'str'>",
       "validation": {}
     },
     {

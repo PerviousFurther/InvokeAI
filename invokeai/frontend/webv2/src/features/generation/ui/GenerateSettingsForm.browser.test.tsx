@@ -724,6 +724,8 @@ describe('GenerateSettingsForm render isolation', () => {
     stableGroups.models.catalog = [MODEL, FLUX, ink, SDXL_VAE];
     storedValues().patchSnapshot({ loras: [{ isEnabled: true, model: ink, weight: 0.75 }], vae: SDXL_VAE });
     await renderAdapter(buildAdapter());
+    // Keep the keyboard edits pending until the switch is confirmed, even if opening the dialog is slow.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await stepSteps();
     // 1032 sits on SDXL's 8 px grid but not FLUX's 16 px one; only the draft holds it.
     await pressRight(sliderNamed('widgets.generate.width'));
@@ -749,7 +751,9 @@ describe('GenerateSettingsForm render isolation', () => {
       expect(frame.text).toContain(removed);
     }
 
-    await settle(noop, 400);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
 
     expect(patches).toHaveLength(1);
     expect(patches[0]?.patch).toMatchObject({ modelKey: 'flux', steps: 31, vae: null });
