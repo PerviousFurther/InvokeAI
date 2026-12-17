@@ -5,17 +5,18 @@ import type { Project } from '@workbench/projectContracts';
 import type { WorkbenchInternalStore } from '@workbench/workbenchStore';
 
 import { Box, ChakraProvider } from '@chakra-ui/react';
+import { useMountEffect } from '@platform/react/useMountEffect';
 import { accountLifecycle } from '@platform/state/accountLifecycle';
 import { registerModalPresence } from '@platform/ui/modalPresence';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { system } from '@theme/system';
 import { createExtensionRegistry } from '@workbench/extensions/extensionRegistry';
-import { useFloatingWindowFocus, useFocusRegionProps } from '@workbench/focusRegions';
+import { useFloatingWindowFocus, useFocusRegionProps, useWorkbenchFocus } from '@workbench/focusRegions';
 import { patchWorkbenchPreferences } from '@workbench/settings/store';
 import { WorkbenchFocusProvider } from '@workbench/WorkbenchRuntime';
 import { createInitialWorkbenchState } from '@workbench/workbenchState';
 import { createWorkbenchStore } from '@workbench/workbenchStore';
-import { act, useSyncExternalStore } from 'react';
+import { act, type ReactNode, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -146,7 +147,11 @@ beforeEach(async () => {
   host.style.position = 'relative';
   document.body.append(host);
   root = createRoot(host);
-  await act(() =>
+  await renderNavigation();
+});
+
+const renderNavigation = (extra?: ReactNode) =>
+  act(() =>
     root.render(
       <ChakraProvider value={system}>
         <QueryClientProvider client={queryClient}>
@@ -157,12 +162,12 @@ beforeEach(async () => {
             <Region region="right" />
             <Region region="bottom" />
             <Floating />
+            {extra}
           </WorkbenchFocusProvider>
         </QueryClientProvider>
       </ChakraProvider>
     )
   );
-});
 
 afterEach(async () => {
   await act(() => root?.unmount());
@@ -186,6 +191,28 @@ it('moves between visible regions in all four directions, preserving widget sele
   await press(regionChord('ArrowUp'));
   await expectFocusedRegion('center');
   expect(project()).toBe(before);
+});
+
+const HiddenDock = () => {
+  const { registerHiddenPanel } = useWorkbenchFocus();
+  useMountEffect(() => {
+    regionElement('left').style.display = 'none';
+    return registerHiddenPanel('left', () => {
+      regionElement('left').style.display = '';
+    });
+  });
+  return null;
+};
+
+it('opens and focuses Generate from Gallery when the selected Generate tab is auto-hidden', async () => {
+  const left = regionElement('left');
+  await renderNavigation(<HiddenDock />);
+  await focusRegion('right');
+  expect(project().widgetRegions.left.activeInstanceId).toBe('generate');
+  expect(left.getClientRects().length).toBe(0);
+  await press('1');
+  await expectFocusedRegion('left');
+  expect(left.getClientRects().length).toBe(1);
 });
 
 it('moves from the center before anything is focused, skips hidden regions, and stops at edges', async () => {

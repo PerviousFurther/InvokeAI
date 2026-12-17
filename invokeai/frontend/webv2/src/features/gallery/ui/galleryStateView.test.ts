@@ -122,7 +122,7 @@ describe('gallery state view', () => {
       boardOrderBy: 'board_name',
       boardOrderDir: 'DESC',
       boardPanelCollapsed: false,
-      boardPanelHeightPx: 280,
+      boardPanelHeightPx: null,
       boardPanelWidthPx: 240,
       collapsedBoardSections: [],
       collapsedProjectGroupIds: [],

@@ -87,7 +87,7 @@ const createRuntime = (
     commands: store.commands,
     hub,
     queries: store.queries,
-    reveal: { getWidgetsForRegion: () => [], isEditingText: () => false },
+    reveal: { getWidgetsForRegion: () => [], isEditingText: () => false, revealPanel: () => {} },
     t,
     ...options,
   });

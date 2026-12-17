@@ -24,6 +24,9 @@ export interface WorkbenchFocusController {
   focusFloating(instanceId: WidgetInstanceId): void;
   /** An instance id waits for that widget's visible frame, even while a hidden instance of its type is mounted. */
   focusRegion(region: WidgetRegion, typeId?: string, instanceId?: WidgetInstanceId, ready?: Promise<unknown>): void;
+  registerHiddenPanel(region: 'left' | 'right', reveal: () => void): () => void;
+  isPanelAutoHidden(region: WidgetRegion): boolean;
+  revealPanel(region: WidgetRegion): void;
   /** Forgetting also keeps a re-floated instance (preset, undo) from taking focus back unasked. */
   forgetClosedWindow(): void;
   /** Never null inside the provider; the nullable type is shared with readers outside it. */
@@ -64,6 +67,7 @@ export const createWorkbenchFocusController = ({
   let entry: { owner: AccountScope; projectId: string; target: WorkbenchFocusTarget } | null = null;
   // Only the latest move runs: a control that opens two widgets means the second one.
   let focusMove = 0;
+  let awaitingFrame: number | null = null;
   let moveTarget: WorkbenchFocusTarget | null = null;
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -99,6 +103,7 @@ export const createWorkbenchFocusController = ({
     let deadline: number;
 
     moveTarget = target;
+    awaitingFrame = move;
 
     const settle = (container: HTMLElement, until: number) => {
       if (!isCurrent() || !container.isConnected) {
@@ -123,6 +128,7 @@ export const createWorkbenchFocusController = ({
       const container = findContainer();
 
       if (container) {
+        awaitingFrame = null;
         if (!container.hasAttribute('tabindex')) {
           container.tabIndex = -1;
         }
@@ -132,6 +138,8 @@ export const createWorkbenchFocusController = ({
 
       if (performance.now() < deadline) {
         requestAnimationFrame(attempt);
+      } else {
+        awaitingFrame = null;
       }
     };
 
@@ -149,7 +157,15 @@ export const createWorkbenchFocusController = ({
     }
   };
 
-  const focusRegion: WorkbenchFocusController['focusRegion'] = (region, typeId, instanceId, ready) =>
+  // A narrow desktop keeps one open dock out of view. A focus request must reveal it before seeking its frame.
+  let hiddenPanel: { region: WidgetRegion; reveal: () => void } | null = null;
+  const revealPanel = (region: WidgetRegion) => {
+    if (hiddenPanel?.region === region) {
+      hiddenPanel.reveal();
+    }
+  };
+  const focusRegion: WorkbenchFocusController['focusRegion'] = (region, typeId, instanceId, ready) => {
+    revealPanel(region);
     moveFocus(
       { kind: 'region', region },
       () => {
@@ -181,8 +197,27 @@ export const createWorkbenchFocusController = ({
       },
       ready
     );
+  };
 
   return {
+    registerHiddenPanel: (region, reveal) => {
+      hiddenPanel = { region, reveal };
+      // A command can open the other dock without requesting focus. Keep widget shortcuts on the visible side.
+      const current = getTarget();
+      if (
+        current.kind === 'region' &&
+        current.region === region &&
+        (awaitingFrame !== focusMove || isSameTarget(moveTarget, current)) &&
+        (document.activeElement === document.body || document.activeElement?.closest(`[data-focus-region="${region}"]`))
+      ) {
+        focusRegion(region === 'left' ? 'right' : 'left');
+      }
+      return () => {
+        hiddenPanel = null;
+      };
+    },
+    isPanelAutoHidden: (region) => hiddenPanel?.region === region,
+    revealPanel,
     activate: (target, { byPointer = false, projectId = getProjectId() } = {}) => {
       if (projectId !== getProjectId()) {
         return 'refused';
@@ -356,9 +391,15 @@ const useFocusSelector = <Selected extends string | boolean | null>(
 const useShowsFocusHighlight = (): boolean =>
   useWorkbenchPreferenceSelector((preferences) => preferences.showFocusRegionHighlight);
 
-type WorkbenchFocusMoves = Pick<WorkbenchFocusController, 'focusAdjacentRegion' | 'focusFloating' | 'focusRegion'>;
+type WorkbenchFocusMoves = Pick<
+  WorkbenchFocusController,
+  'focusAdjacentRegion' | 'focusFloating' | 'focusRegion' | 'registerHiddenPanel' | 'isPanelAutoHidden' | 'revealPanel'
+>;
 
 const NO_FOCUS_MOVES: WorkbenchFocusMoves = {
+  registerHiddenPanel: () => () => {},
+  isPanelAutoHidden: () => false,
+  revealPanel: () => {},
   focusAdjacentRegion: () => {},
   focusFloating: () => {},
   focusRegion: () => {},

@@ -1,7 +1,7 @@
 ---
 title: Visita guiada
 description: Cómo se organiza el espacio de trabajo de Invoke, cómo colocar los paneles en los laterales y en el centro, y cómo guardar tus disposiciones favoritas como presets de diseño.
-lastUpdated: 2026-10-30
+lastUpdated: 2026-12-17
 ---
 
 import WorkbenchLayout from '@components/WorkbenchLayout.astro';
@@ -43,7 +43,7 @@ La **barra lateral izquierda** es para los paneles con los que *creas*, como **G
 - Haz clic en el icono del panel que ya se está mostrando para contraer el panel lateral y dar más espacio al centro. Vuelve a hacer clic para recuperar el panel con el mismo ancho.
 - Arrastra el **control de redimensionado** entre un panel lateral y el centro para cambiar su ancho. Si lo arrastras mucho más allá de su tamaño mínimo, se contrae.
 
-Los paneles laterales se encogen cuando la ventana se estrecha, para que el centro siempre conserve un ancho utilizable.
+En ventanas estrechas de escritorio, el espacio de trabajo muestra un solo panel lateral a la vez para dejar sitio en el centro. Haz clic en un icono de la barra opuesta o usa su atajo para cambiar de lado. Al ensanchar la ventana volverás a ver los dos paneles abiertos. Se conservan los anchos guardados.
 
 ### El panel central
 
@@ -63,7 +63,9 @@ El botón **Auto-switch** de la Preview, en su cabecera, muestra el modo actual 
 
 Si eliges tú mismo un elemento terminado, en la galería o con las flechas de la Preview, Auto-switch pasa a **Off** para que tu elección se quede en pantalla, hasta que vuelvas a elegir un modo. Si eliges una imagen que todavía se está generando, una miniatura en generación de la galería o de la tira de imágenes, pasa a **In progress** y mantiene esa imagen en pantalla mientras se genera, aunque empiece otra a su lado. El Auto-switch propio del área de preparación del lienzo sigue las mismas reglas. El ajuste se guarda con el proyecto. Los proyectos creados antes de que existiera este ajuste se abren con él en **Off**.
 
-La cabecera de la Preview contiene los siguientes pasos para la imagen que muestra. Haz clic en el nombre del tablero y del elemento al principio para abrir una minigalería y saltar a otra imagen o video. **Edit** abre Edit on Canvas, Upscale, Send to Video, Add to Canvas as… y New project from image; **Use** ofrece la imagen como referencia, como control o como plantilla de prompt, y reutiliza sus ajustes: **Remix image** (<kbd>R</kbd>), **All settings** (<kbd>A</kbd>), **Use prompt** (<kbd>P</kbd>), **Use seed** (<kbd>S</kbd>), **Use size** (<kbd>D</kbd>) y **Use CLIP skip**. Cada elemento indica lo que hace. El menú **⋮** contiene el resto: copiar, descargar, Load workflow, Select for compare, Move to board, Delete y más. Una Preview de menos de 560 píxeles de ancho, y una Preview en una barra lateral con cualquier ancho, muestra **Edit** y **Use** como iconos y mueve **Select for compare** a **⋮**. Por debajo de 280 píxeles solo quedan la estrella y **⋮**, y **⋮** lo contiene todo.
+La cabecera de la Preview contiene los siguientes pasos para la imagen que muestra. Haz clic en el nombre del tablero y del elemento al principio para abrir una minigalería y saltar a otra imagen o video. **Edit** abre Edit on Canvas, Upscale, Send to Video, Add to Canvas as… y New project from image; **Use** ofrece la imagen como referencia, como control o como plantilla de prompt, y reutiliza sus ajustes: **Remix image** (<kbd>R</kbd>), **All settings** (<kbd>A</kbd>), **Use prompt** (<kbd>P</kbd>), **Use seed** (<kbd>S</kbd>), **Use size** (<kbd>D</kbd>) y **Use CLIP skip**. Cada elemento indica lo que hace. El menú **⋮** ofrece más acciones, como copiar, descargar, Load workflow, Move to board y Delete.
+
+En la cabecera de la Preview puedes elegir directamente **Compare** para una imagen o **Copy current frame** para un video. Si la Preview mide menos de 560 píxeles de ancho o está en una barra lateral, estas acciones y los menús disponibles se muestran como iconos. Por debajo de 280 píxeles solo quedan la estrella y **⋮** en la barra de acciones del elemento. Abre **⋮** para acceder a las demás acciones.
 
 **Select for compare** guarda la imagen mostrada para compararla con la siguiente imagen que selecciones. Mientras espera, el botón se queda pulsado, la Preview indica *Pick another image to compare with this one* y la miniatura de la imagen en la galería lleva la etiqueta **Compare**. Selecciona otra imagen en la galería o en la tira de imágenes, o pasa a una con las teclas de flecha, y se abre la comparación. Para cancelarla, vuelve a hacer clic en el botón, haz clic en **Cancel** en la Preview o pulsa <kbd>Esc</kbd>; seleccionar varios elementos, borrar la selección o un resultado nuevo que muestre Auto-switch también la cancelan. <kbd>Esc</kbd> también cierra una comparación abierta, y seleccionar la imagen **Compare** durante la comparación intercambia las dos.
 

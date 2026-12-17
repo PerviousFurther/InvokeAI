@@ -43,9 +43,9 @@ export const WorkbenchApp = () => {
         <BootWidgetHintController />
         <GenerateWidgetSyncRuntime />
         <LLMTaskProgressRuntime />
-        <RecallParametersRuntime />
         {/* Above the UI ports, the hotkey runtime, and the shell: they all read and move the same focus. */}
         <WorkbenchFocusProvider>
+          <RecallParametersRuntime />
           <WorkbenchUiPorts>
             <WorkbenchHotkeyRuntime />
             <WorkbenchCommandPalette />

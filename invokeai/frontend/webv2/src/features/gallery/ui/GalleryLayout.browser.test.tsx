@@ -341,7 +341,8 @@ describe('gallery layout shells', () => {
       name: `Board ${index}`,
     }));
 
-    setGallery(createGallery({ boards, selectedBoardId: 'board-0' }));
+    host!.style.height = '500px';
+    setGallery(createGallery({ boards, selectedBoardId: 'board-0', selectedItemKey: null, selectedItemKeys: [] }));
     await renderLayout(GalleryStackedLayout);
 
     const viewport = host?.querySelector<HTMLElement>('[data-scope="scroll-area"][data-part="viewport"]');
@@ -351,12 +352,19 @@ describe('gallery layout shells', () => {
     }
 
     expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
-    expect(viewport.getBoundingClientRect().height).toBeLessThanOrEqual(DEFAULT_GALLERY_SETTINGS.boardPanelHeightPx);
+    const divider = host?.querySelector('[role="separator"]');
+    await vi.waitFor(() => expect(divider?.getAttribute('aria-valuenow')).toBe('120'));
+    expect(viewport.getBoundingClientRect().height).toBeLessThanOrEqual(120);
 
     const grid = host?.querySelector('[role="list"]');
     const panelBottom = viewport.getBoundingClientRect().bottom;
 
     expect(grid?.getBoundingClientRect().top).toBeGreaterThanOrEqual(panelBottom);
+    expect(host!.querySelector('[role="tabpanel"]')!.getBoundingClientRect().height).toBeGreaterThan(250);
+
+    host!.style.height = '1100px';
+    await vi.waitFor(() => expect(divider?.getAttribute('aria-valuenow')).toBe('280'));
+    expect(contextBase.actions.updateSettings).not.toHaveBeenCalled();
   });
 
   it('clamps a persisted tall stacked panel to preserve the grid, then restores it without rewriting settings', async () => {

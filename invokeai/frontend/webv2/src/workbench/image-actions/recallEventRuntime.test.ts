@@ -16,6 +16,7 @@ const videoWidget = {
 const testRevealContext = (isEditingText = false) => ({
   getWidgetsForRegion: (region: string) => (region === 'left' ? [videoWidget] : []),
   isEditingText: () => isEditingText,
+  revealPanel: vi.fn(),
 });
 
 type Store = ReturnType<typeof createWorkbenchStore>;
@@ -66,6 +67,25 @@ describe('bringRecallWidgetToFront', () => {
     reveal();
 
     expect(videoWidgetPlacement(store, projectId)).toBe('shown');
+  });
+
+  it('reveals an already active tab on a narrow desktop without changing the saved layout', () => {
+    const { projectId, store } = setup();
+    store.commands.widgets.open({ projectId, region: 'left', widgetId: 'video' });
+    const before = store.queries.getProject(projectId);
+    const reveal = testRevealContext();
+
+    bringRecallWidgetToFront({
+      commands: store.commands,
+      owner: captureAccountScope(),
+      projectId,
+      queries: store.queries,
+      reveal,
+      typeId: 'video',
+    });
+
+    expect(reveal.revealPanel).toHaveBeenCalledWith('left');
+    expect(store.queries.getProject(projectId)).toBe(before);
   });
 
   it('selects its tab when another widget is in front of it', () => {

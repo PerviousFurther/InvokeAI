@@ -1,7 +1,7 @@
 ---
 title: Guided tour
 description: How the Invoke workbench is laid out, how to arrange panels in the rails and the center, and how to save favourite arrangements as layout presets.
-lastUpdated: 2026-10-30
+lastUpdated: 2026-12-17
 ---
 
 import WorkbenchLayout from '@components/WorkbenchLayout.astro';
@@ -43,7 +43,7 @@ The **left rail** is for panels you *create* with, such as **Generate**, **Upsca
 - Click the icon of the panel that is already showing to collapse the side panel and give the center more room. Click it again to bring the panel back at the same width.
 - Drag the **resize handle** between a side panel and the center to change its width. Dragging well past its narrowest size collapses it.
 
-Side panels shrink as needed when the window gets narrow, so the center always keeps a usable width.
+On a narrow desktop, the workbench shows one side panel at a time to leave room for the center. Click an icon on the opposite rail or use its shortcut to switch sides. Widen the window to see both open panels again. Your saved panel widths stay the same.
 
 ### The center panel
 
@@ -63,7 +63,9 @@ The Preview's **Auto-switch** button, in its header, shows the current mode as i
 
 Choosing a finished item yourself, in the Gallery or with the Preview's arrows, turns Auto-switch **Off** so your choice stays on screen, until you choose a mode again. Choosing an image that is still generating, a generating tile in the Gallery or the filmstrip, turns it to **In progress** and keeps that image on screen while it generates, even when another one starts beside it. The canvas staging area's own Auto-switch follows the same rules. The setting is saved with the project. Projects created before this setting existed open with it **Off**.
 
-The Preview's header holds the next steps for the image it shows. Click the board and item name at its start to open a mini gallery and jump to another image or video. **Edit** opens Edit on Canvas, Upscale, Send to Video, Add to Canvas as… and New project from image; **Use** offers the image as a reference, a control or a prompt template, and reuses its settings: **Remix image** (<kbd>R</kbd>), **All settings** (<kbd>A</kbd>), **Use prompt** (<kbd>P</kbd>), **Use seed** (<kbd>S</kbd>), **Use size** (<kbd>D</kbd>) and **Use CLIP skip**. Each item says what it does. The **⋮** menu holds the rest: copy, download, Load workflow, Select for compare, Move to board, Delete and more. A Preview narrower than 560 pixels, and a Preview in a side rail at any width, shows **Edit** and **Use** as icons and moves **Select for compare** into **⋮**. Below 280 pixels only the star and **⋮** remain, and **⋮** holds everything.
+The Preview's header holds the next steps for the image it shows. Click the board and item name at its start to open a mini gallery and jump to another image or video. **Edit** opens Edit on Canvas, Upscale, Send to Video, Add to Canvas as… and New project from image; **Use** offers the image as a reference, a control or a prompt template, and reuses its settings: **Remix image** (<kbd>R</kbd>), **All settings** (<kbd>A</kbd>), **Use prompt** (<kbd>P</kbd>), **Use seed** (<kbd>S</kbd>), **Use size** (<kbd>D</kbd>) and **Use CLIP skip**. Each item says what it does. The **⋮** menu offers more actions, including copy, download, Load workflow, Move to board and Delete.
+
+Use **Compare** for an image or **Copy current frame** for a video directly from the Preview header. Below 560 pixels wide or in a side rail, the header shows these actions and the available menus as icons. Below 280 pixels, only the star and **⋮** remain in the item toolbar. Open **⋮** for the other actions.
 
 **Select for compare** keeps the shown image to compare with the next image you select. While it waits, the button stays pressed, the Preview says *Pick another image to compare with this one*, and the image's Gallery thumbnail is labelled **Compare**. Select another image in the Gallery or the filmstrip, or step to one with the arrow keys, and the comparison opens. To call it off, click the button again, click **Cancel** in the Preview, or press <kbd>Esc</kbd>; selecting several items, clearing the selection, or a new result that Auto-switch shows calls it off too. <kbd>Esc</kbd> also closes an open comparison, and selecting the **Compare** image while comparing swaps the two.
 

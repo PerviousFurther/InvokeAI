@@ -6,7 +6,7 @@ import {
 } from '@features/gallery/core/settings';
 import { ResizeHandle } from '@platform/ui/ResizeHandle';
 import { segmentTabsPanelId, segmentTabsTabId } from '@platform/ui/SegmentTabs';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { GalleryBoardsPanel } from './GalleryBoardsPanel';
@@ -71,20 +71,17 @@ export const GalleryStackedLayout = () => {
     controlsObserverRef.current = observer;
   }, []);
 
-  const measuredMaximumPx = useMemo(() => {
-    if (containerContentHeightPx === null || controlsHeightPx === null) {
-      return GALLERY_BOARD_PANEL_MIN_HEIGHT_PX;
-    }
-
-    const availableHeightPx =
-      containerContentHeightPx - controlsHeightPx - SPLIT_DIVIDER_PX - 3 * 8 - GALLERY_MIN_GRID_HEIGHT_PX;
-
-    return Math.min(
-      GALLERY_BOARD_PANEL_MAX_HEIGHT_PX,
-      Math.max(GALLERY_BOARD_PANEL_MIN_HEIGHT_PX, Math.floor(availableHeightPx))
-    );
-  }, [containerContentHeightPx, controlsHeightPx]);
-  const displayHeightPx = Math.min(boardPanelHeightPx, measuredMaximumPx);
+  // Leave the grid its minimum and two thirds of any room left after controls, including wrapped rows.
+  const availableHeightPx =
+    containerContentHeightPx === null || controlsHeightPx === null
+      ? 0
+      : containerContentHeightPx - controlsHeightPx - SPLIT_DIVIDER_PX - 3 * 8 - GALLERY_MIN_GRID_HEIGHT_PX;
+  const measuredMaximumPx = Math.min(
+    GALLERY_BOARD_PANEL_MAX_HEIGHT_PX,
+    Math.max(GALLERY_BOARD_PANEL_MIN_HEIGHT_PX, Math.floor(availableHeightPx))
+  );
+  const defaultHeightPx = Math.min(280, Math.max(GALLERY_BOARD_PANEL_MIN_HEIGHT_PX, Math.round(availableHeightPx / 3)));
+  const displayHeightPx = Math.min(boardPanelHeightPx ?? defaultHeightPx, measuredMaximumPx);
 
   const handleCommitHeight = useCallback(
     (boardPanelHeightPx: number) => actions.updateSettings({ boardPanelHeightPx }),

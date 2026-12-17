@@ -193,6 +193,7 @@ export const VideoModelField = ({
             installAction
             invalid={!values.model}
             modelTypes={MAIN_MODEL_TYPES}
+            scopeLabel={t('widgets.video.scopeVideoModels')}
             placeholder={t('widgets.video.selectModel')}
             value={values.model?.key ?? null}
             pickerHeader={

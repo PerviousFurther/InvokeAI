@@ -61,7 +61,7 @@ const createDeps = () => {
       getSnapshot: () => ({ activeProject: active }),
     } as unknown as Pick<WorkbenchQueries, 'getProject' | 'getSnapshot'>,
     received,
-    reveal: { getWidgetsForRegion: () => [], isEditingText: () => false },
+    reveal: { getWidgetsForRegion: () => [], isEditingText: () => false, revealPanel: () => {} },
     t: ((key: string) => key) as unknown as TFunction,
     reportError,
   };

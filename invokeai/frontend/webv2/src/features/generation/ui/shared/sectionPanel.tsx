@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { createKeyedTransientStore } from '@platform/state/externalStore';
-import { createContext, use, useId } from 'react';
+import { createContext, use, useId, useMemo, useState } from 'react';
 
 /** A mounted section, as the panel's group actions, title keys and jump menu reach it. */
 export interface SectionPanelEntry {
@@ -76,14 +76,14 @@ export const setPanelSectionsOpen = (
   }
 };
 
-/** Opens `target` and folds every other section in its panel. */
+/** Opens the section with `targetKey` and folds every other section in its panel. */
 export const soloPanelSection = (
   entries: readonly SectionPanelEntry[],
-  target: HTMLElement,
+  targetKey: string,
   persist: PersistSectionsOpen
 ): void =>
   setPanelSectionsOpen(
-    entries.map((entry) => [entry, entry.root === target] as const),
+    entries.map((entry) => [entry, entry.key === targetKey] as const),
     persist
   );
 
@@ -107,12 +107,12 @@ const SETTLE_TIMEOUT_MS = 1000;
  * repeats once the opening animation ends: until then the panel may be too short to put the section at the top. A fold,
  * unmount or newer reveal before then drops the repeat.
  */
-export const revealPanelSection = (entry: SectionPanelEntry, persist: PersistSectionsOpen): void => {
+export const revealPanelSection = (entry: SectionPanelEntry): void => {
   const wasOpen = isPanelSectionOpen(entry);
 
   pendingSettles.get(entry.root)?.abort();
   if (!wasOpen) {
-    setPanelSectionsOpen([[entry, true]], persist);
+    entry.trigger.click();
   }
 
   // After the menu that asked for this has handed focus back to its trigger.
@@ -149,9 +149,15 @@ export const revealPanelSection = (entry: SectionPanelEntry, persist: PersistSec
   });
 };
 
-const SectionPanelContext = createContext<string | null>(null);
+interface SectionPanel {
+  id: string;
+  soloKey: string | undefined;
+  setSoloKey: (key: string | undefined) => void;
+}
 
-export const useSectionPanelId = (): string | null => use(SectionPanelContext);
+const SectionPanelContext = createContext<SectionPanel | null>(null);
+
+export const useSectionPanel = (): SectionPanel | null => use(SectionPanelContext);
 
 /**
  * Groups the sections inside into one panel: solo and expand-all act on them together, and title arrow keys move
@@ -160,5 +166,8 @@ export const useSectionPanelId = (): string | null => use(SectionPanelContext);
 export const GenerationSectionPanel = ({ children, id }: { children: ReactNode; id?: string }) => {
   const fallbackId = useId();
 
-  return <SectionPanelContext value={id ?? fallbackId}>{children}</SectionPanelContext>;
+  const [soloKey, setSoloKey] = useState<string>();
+  const panel = useMemo(() => ({ id: id ?? fallbackId, soloKey, setSoloKey }), [fallbackId, id, soloKey]);
+
+  return <SectionPanelContext value={panel}>{children}</SectionPanelContext>;
 };
