@@ -1,6 +1,6 @@
 {
   "de": {
-    "src/content/docs/Users Guide/01.Workbench/01.introduction.mdx": "a716fde25720711948e33a09ebc665fa915133e6",
+    "src/content/docs/Users Guide/01.Workbench/01.introduction.mdx": "8e33e92dbc356f0c2755c3334c082b1979971056",
     "src/content/docs/Users Guide/01.Workbench/02.hotkeys.mdx": "4bc7a20afc4b0c05ff79276214cad3e5b0d84f3b",
     "src/content/docs/Users Guide/02.Projects/introduction.mdx": "492727a4f4b7a6ceae670c31da1bb4f4f05306e2",
     "src/content/docs/Users Guide/03.Models/01.introduction.mdx": "5bef8437416809b1a86e411862387f59ec3716c0",
@@ -32,7 +32,7 @@
     "src/content/docs/Users Guide/04.Image Generation/Advanced Topics/pid-decode.mdx": "f96f20a7c6c66ad277f0a2e6320c29411c4e64a2",
     "src/content/docs/Users Guide/04.Image Generation/Advanced Topics/tiny-autoencoder-previews.mdx": "09e4908f36e8d34761e1ea6801f80d7b43233ebe",
     "src/content/docs/Users Guide/04.Image Generation/advanced-prompt-syntax.mdx": "2996724270926354c9f1ce2c42a2e17b3131847d",
-    "src/content/docs/Users Guide/04.Image Generation/generate-panel.mdx": "2aed906f294d33d9b928c91db8711986c9bd88f1",
+    "src/content/docs/Users Guide/04.Image Generation/generate-panel.mdx": "41ee7e84814dd240ab1a0a768333605aace335a6",
     "src/content/docs/Users Guide/04.Image Generation/image-generation.mdx": "087b34cf1c2bb30c4ea8c51546c1d101475e65c0",
     "src/content/docs/Users Guide/04.Image Generation/intermediates.mdx": "6c0af95b930bdf556c9982f0ef504853e412c209",
     "src/content/docs/Users Guide/04.Image Generation/parameters.mdx": "042d144b8fda1421f84bf737d3c8aaccf312f921",
@@ -86,7 +86,7 @@
     "src/content/i18n/en.json": "2f7a8373447723e4e192cc5f318f31a8b2a349c5"
   },
   "es": {
-    "src/content/docs/Users Guide/01.Workbench/01.introduction.mdx": "a716fde25720711948e33a09ebc665fa915133e6",
+    "src/content/docs/Users Guide/01.Workbench/01.introduction.mdx": "8e33e92dbc356f0c2755c3334c082b1979971056",
     "src/content/docs/Users Guide/01.Workbench/02.hotkeys.mdx": "4bc7a20afc4b0c05ff79276214cad3e5b0d84f3b",
     "src/content/docs/Users Guide/02.Projects/introduction.mdx": "492727a4f4b7a6ceae670c31da1bb4f4f05306e2",
     "src/content/docs/Users Guide/03.Models/01.introduction.mdx": "5bef8437416809b1a86e411862387f59ec3716c0",
@@ -118,7 +118,7 @@
     "src/content/docs/Users Guide/04.Image Generation/Advanced Topics/pid-decode.mdx": "f96f20a7c6c66ad277f0a2e6320c29411c4e64a2",
     "src/content/docs/Users Guide/04.Image Generation/Advanced Topics/tiny-autoencoder-previews.mdx": "09e4908f36e8d34761e1ea6801f80d7b43233ebe",
     "src/content/docs/Users Guide/04.Image Generation/advanced-prompt-syntax.mdx": "2996724270926354c9f1ce2c42a2e17b3131847d",
-    "src/content/docs/Users Guide/04.Image Generation/generate-panel.mdx": "2aed906f294d33d9b928c91db8711986c9bd88f1",
+    "src/content/docs/Users Guide/04.Image Generation/generate-panel.mdx": "41ee7e84814dd240ab1a0a768333605aace335a6",
     "src/content/docs/Users Guide/04.Image Generation/image-generation.mdx": "087b34cf1c2bb30c4ea8c51546c1d101475e65c0",
     "src/content/docs/Users Guide/04.Image Generation/intermediates.mdx": "6c0af95b930bdf556c9982f0ef504853e412c209",
     "src/content/docs/Users Guide/04.Image Generation/parameters.mdx": "042d144b8fda1421f84bf737d3c8aaccf312f921",
@@ -172,7 +172,7 @@
     "src/content/i18n/en.json": "2f7a8373447723e4e192cc5f318f31a8b2a349c5"
   },
   "hi": {
-    "src/content/docs/Users Guide/01.Workbench/01.introduction.mdx": "a716fde25720711948e33a09ebc665fa915133e6",
+    "src/content/docs/Users Guide/01.Workbench/01.introduction.mdx": "8e33e92dbc356f0c2755c3334c082b1979971056",
     "src/content/docs/Users Guide/01.Workbench/02.hotkeys.mdx": "4bc7a20afc4b0c05ff79276214cad3e5b0d84f3b",
     "src/content/docs/Users Guide/02.Projects/introduction.mdx": "492727a4f4b7a6ceae670c31da1bb4f4f05306e2",
     "src/content/docs/Users Guide/03.Models/01.introduction.mdx": "5bef8437416809b1a86e411862387f59ec3716c0",
@@ -204,7 +204,7 @@
     "src/content/docs/Users Guide/04.Image Generation/Advanced Topics/pid-decode.mdx": "f96f20a7c6c66ad277f0a2e6320c29411c4e64a2",
     "src/content/docs/Users Guide/04.Image Generation/Advanced Topics/tiny-autoencoder-previews.mdx": "09e4908f36e8d34761e1ea6801f80d7b43233ebe",
     "src/content/docs/Users Guide/04.Image Generation/advanced-prompt-syntax.mdx": "2996724270926354c9f1ce2c42a2e17b3131847d",
-    "src/content/docs/Users Guide/04.Image Generation/generate-panel.mdx": "2aed906f294d33d9b928c91db8711986c9bd88f1",
+    "src/content/docs/Users Guide/04.Image Generation/generate-panel.mdx": "41ee7e84814dd240ab1a0a768333605aace335a6",
     "src/content/docs/Users Guide/04.Image Generation/image-generation.mdx": "087b34cf1c2bb30c4ea8c51546c1d101475e65c0",
     "src/content/docs/Users Guide/04.Image Generation/intermediates.mdx": "6c0af95b930bdf556c9982f0ef504853e412c209",
     "src/content/docs/Users Guide/04.Image Generation/parameters.mdx": "042d144b8fda1421f84bf737d3c8aaccf312f921",

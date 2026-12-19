@@ -1,7 +1,9 @@
 /* oxlint-disable react-perf/jsx-no-jsx-as-prop, react-perf/jsx-no-new-array-as-prop, react-perf/jsx-no-new-function-as-prop */
 import { ChakraProvider } from '@chakra-ui/react';
+import { registerPositivePromptElement, revealPositivePrompt } from '@features/generation/ui/promptFields/promptFocus';
+import { revealGenerateIssue } from '@features/generation/ui/revealGenerateIssue';
 import { system } from '@theme/system';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -92,6 +94,20 @@ const section = (label: string) =>
 const title = (label: string) => section(label).querySelector<HTMLButtonElement>(':scope > [data-part="trigger"]')!;
 const states = (...labels: string[]) => labels.map((label) => section(label).dataset.state);
 
+const openMenu = async (label: string) => {
+  await act(() => {
+    title(label).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  });
+  await expect.element(page.getByRole('menu')).toBeVisible();
+  // The menu takes focus once it has registered its dismiss handlers.
+  await expect.poll(() => document.activeElement?.getAttribute('role')).toBe('menu');
+};
+
+const enableSolo = async (label: string) => {
+  await openMenu(label);
+  await act(() => userEvent.click(page.getByRole('menuitemcheckbox', { name: 'widgets.generate.sectionMenu.solo' })));
+};
+
 const renderTwoPanels = () =>
   render(
     <>
@@ -125,6 +141,85 @@ describe('GenerateCollapsibleSection', () => {
     expect(write).toHaveBeenCalledOnce();
     expect(write).toHaveBeenCalledWith({ render: true, size: false });
     write.mockRestore();
+  });
+
+  it('keeps only the chosen section open in Solo mode until Expand all, leaving other panels alone', async () => {
+    await renderTwoPanels();
+    const solo = page.getByRole('menuitemcheckbox', { name: 'widgets.generate.sectionMenu.solo' });
+    await enableSolo('Render');
+    expect(states('Size', 'Render', 'Fill', 'Source')).toEqual(['closed', 'open', 'closed', 'open']);
+
+    await act(() => userEvent.click(title('Fill')));
+    expect(states('Size', 'Render', 'Fill')).toEqual(['closed', 'closed', 'open']);
+    title('Size').focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(states('Size', 'Render', 'Fill')).toEqual(['open', 'closed', 'closed']);
+
+    await openMenu('Size');
+    await expect.element(solo).toHaveAttribute('aria-checked', 'true');
+    await act(() => userEvent.click(page.getByRole('menuitem', { name: 'widgets.generate.sectionMenu.expandAll' })));
+    await act(() => userEvent.click(title('Size')));
+    await act(() => userEvent.click(title('Size')));
+    expect(states('Size', 'Render', 'Fill')).toEqual(['open', 'open', 'open']);
+  });
+
+  it('keeps new default-open sections folded in Solo until an explicit issue reveal selects them', async () => {
+    const Panel = () => {
+      const [showGuidance, setShowGuidance] = useState(false);
+
+      return (
+        <div data-hotkey-widget-type-id="generate">
+          <button onClick={() => setShowGuidance(true)}>Switch model</button>
+          <GenerationSectionPanel>
+            <GenerateCollapsibleSection defaultOpen label="Render" sectionId="render">
+              <div>steps</div>
+            </GenerateCollapsibleSection>
+            {showGuidance ? (
+              <GenerateCollapsibleSection defaultOpen label="Guidance" sectionId="guidance">
+                <div data-issue-id="cfg">
+                  <button data-issue-fix="">Fix</button>
+                </div>
+              </GenerateCollapsibleSection>
+            ) : null}
+          </GenerationSectionPanel>
+        </div>
+      );
+    };
+
+    await render(<Panel />);
+    await enableSolo('Render');
+    await act(() => userEvent.click(page.getByRole('button', { name: 'Switch model' })));
+    expect(states('Render', 'Guidance')).toEqual(['open', 'closed']);
+
+    await act(() => preferences.setSectionsOpen({ guidance: true }));
+    revealGenerateIssue({ id: 'cfg', target: { section: 'guidance' } });
+    await expect.poll(() => document.activeElement?.textContent).toBe('Fix');
+    expect(states('Render', 'Guidance')).toEqual(['closed', 'open']);
+  });
+
+  it('selects the Upscale prompt section in Solo when revealing a prompt issue', async () => {
+    await render(
+      <GenerationSectionPanel>
+        <GenerateCollapsibleSection defaultOpen label="Source" sectionId="source">
+          <div>source</div>
+        </GenerateCollapsibleSection>
+        <GenerateCollapsibleSection label="Detail" sectionId="detail">
+          <textarea aria-label="Prompt" />
+        </GenerateCollapsibleSection>
+      </GenerationSectionPanel>
+    );
+    await enableSolo('Source');
+    const prompt = section('Detail').querySelector('textarea')!;
+
+    registerPositivePromptElement('upscale', prompt, null);
+    try {
+      await act(() => preferences.setSectionsOpen({ detail: true }));
+      revealPositivePrompt('upscale');
+      await expect.poll(() => document.activeElement).toBe(prompt);
+      expect(states('Source', 'Detail')).toEqual(['closed', 'open']);
+    } finally {
+      registerPositivePromptElement('upscale', null, prompt);
+    }
   });
 
   it('moves between titles with the arrow, Home and End keys, and opens and folds with right and left', async () => {
@@ -183,14 +278,6 @@ describe('GenerateCollapsibleSection', () => {
         </GenerateCollapsibleSection>
       </GenerationSectionPanel>
     );
-    const openMenu = async (label: string) => {
-      await act(() => {
-        title(label).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-      });
-      await expect.element(page.getByRole('menu')).toBeVisible();
-      // The menu takes focus once it has registered its dismiss handlers.
-      await expect.poll(() => document.activeElement?.getAttribute('role')).toBe('menu');
-    };
     const item = (name: string) => page.getByRole('menuitem', { name });
 
     await openMenu('Render');
@@ -244,6 +331,8 @@ describe('GenerationSectionJumpMenu', () => {
       </>
     );
 
+    await enableSolo('Size');
+    await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
     await act(() => userEvent.click(jumpButton()));
     const items = page.getByRole('menuitem');
     await expect.element(items.first()).toBeVisible();
@@ -251,7 +340,7 @@ describe('GenerationSectionJumpMenu', () => {
 
     await act(() => userEvent.click(page.getByRole('menuitem', { name: 'Render' })));
 
-    expect(section('Render').dataset.state).toBe('open');
+    expect(states('Size', 'Render')).toEqual(['closed', 'open']);
     await expect.poll(() => document.activeElement).toBe(title('Render'));
     const scroller = page.getByTestId('scroller').element();
     await expect

@@ -125,6 +125,8 @@ export interface RecallRevealContext {
   getWidgetsForRegion: (region: WidgetRegion) => RegisteredWidget[];
   /** Whether the user is typing in a text field; a reveal must not switch tabs out from under them. */
   isEditingText: () => boolean;
+  /** An expanded panel can still be out of view on a narrow desktop. */
+  revealPanel: (region: WidgetRegion) => void;
 }
 
 /**
@@ -153,15 +155,22 @@ export const bringRecallWidgetToFront = ({
     return;
   }
 
-  if (revealPlacedWidget({ project, typeId, widgets: commands.widgets })) {
+  const placed = revealPlacedWidget({ project, typeId, widgets: commands.widgets });
+  if (placed) {
+    if (placed.kind === 'docked') {
+      reveal.revealPanel(placed.region);
+    }
     return;
   }
 
-  openWidgetPlacement({
+  const opened = openWidgetPlacement({
     getWidgetsForRegion: reveal.getWidgetsForRegion,
     options: { preferredRegions: ['left'] },
     projectId,
     typeId,
     widgets: commands.widgets,
   });
+  if (opened.ok && opened.region) {
+    reveal.revealPanel(opened.region);
+  }
 };

@@ -129,6 +129,7 @@ const setup = (panelModel: ModelConfig = WAN_I2V) => {
     reveal: {
       getWidgetsForRegion: (region) => (region === 'left' ? [videoWidget] : []),
       isEditingText: () => false,
+      revealPanel: () => {},
     },
     t,
   });

@@ -449,8 +449,11 @@ export const VideoWidgetView = ({ instance }: { instance?: { id: string } }) => 
   const clearConditioningClip = useCallback(() => patch({ conditioningClip: null }), [patch]);
 
   const targetResolutionCollection = useMemo(
-    () => createListCollection({ items: policy.targetResolutions.map((option) => ({ ...option, value: option.id })) }),
-    [policy.targetResolutions]
+    () =>
+      createListCollection({
+        items: policy.targetResolutions.map(({ id, labelKey }) => ({ label: t(labelKey), value: id })),
+      }),
+    [policy.targetResolutions, t]
   );
   // The size line shows the final output, so this says a two-stage preset costs two passes.
   const twoStageHelpText = useMemo(() => {

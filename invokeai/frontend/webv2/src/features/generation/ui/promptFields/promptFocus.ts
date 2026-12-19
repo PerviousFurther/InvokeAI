@@ -1,4 +1,5 @@
 import { MAX_WILDCARD_NAME_LENGTH } from '@features/generation/core/dynamicPrompts';
+import { openSoloSection } from '@features/generation/ui/shared/openSoloSection';
 
 /**
  * Which surface's positive prompt: Generate, Upscale and Video can be mounted side by side. Upscale shows the prompt it
@@ -44,7 +45,9 @@ const REVEAL_WAIT_MS = 1500;
 export const revealPositivePrompt = (owner: PositivePromptOwner): void => {
   const deadline = performance.now() + REVEAL_WAIT_MS;
   const attempt = () => {
-    if (!focusPositivePrompt(owner) && performance.now() < deadline) {
+    const section = positivePromptElements.get(owner)?.closest<HTMLElement>('[data-generate-section]');
+
+    if ((openSoloSection(section) || !focusPositivePrompt(owner)) && performance.now() < deadline) {
       requestAnimationFrame(attempt);
     }
   };

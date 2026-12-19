@@ -7,8 +7,8 @@ import type { ResultDestination } from '@workbench/invocationContracts';
 import {
   adjustFocusedPromptAttention,
   flushGenerateDrafts,
-  focusPositivePrompt,
   promptHistoryNavigation,
+  revealPositivePrompt,
 } from '@features/generation/react';
 import { ensureModelsLoaded, getModelsSnapshot, openModelManager } from '@features/models';
 import { requestQueueAction } from '@features/queue/reveal';
@@ -43,6 +43,7 @@ import { resolvePanelToggle } from '@workbench/workbenchState';
 import { useTranslation } from 'react-i18next';
 
 import { regionFocusHotkeys, widgetCycleHotkeys } from './catalog';
+import { isEditableHotkeyTarget } from './keys';
 
 const layoutPresetCommands = builtInLayoutPresetDescriptors.map(({ hotkeyId, preset }) => ({
   id: `app.${hotkeyId}`,
@@ -188,6 +189,21 @@ export const useRegisterFirstPartyCommands = () => {
     });
   };
 
+  const openPanel = (typeId: 'generate' | 'upscale' | 'video' | 'queue') => {
+    const opened = openWidgetPlacement({
+      getWidgetsForRegion,
+      options: { preferredRegions: typeId === 'queue' ? ['right', 'bottom'] : ['left'] },
+      typeId,
+      widgets,
+    });
+
+    // An already selected tab leaves the layout unchanged, so the shell cannot infer a switch.
+    if (opened.ok && opened.region && focus.isPanelAutoHidden(opened.region)) {
+      focus.focusRegion(opened.region, typeId);
+    }
+    return opened;
+  };
+
   const recallSelectedImage = async (kind: ImageRecallKind) => {
     const owner = captureAccountScope();
 
@@ -239,13 +255,8 @@ export const useRegisterFirstPartyCommands = () => {
       });
 
       assertAccountScopeCurrent(owner);
-      if (didRecall && queries.isActiveProject(activeProject.id)) {
-        openWidgetPlacement({
-          getWidgetsForRegion,
-          options: { preferredRegions: ['left'] },
-          typeId: 'generate',
-          widgets,
-        });
+      if (didRecall && queries.isActiveProject(activeProject.id) && !isEditableHotkeyTarget(document.activeElement)) {
+        openPanel('generate');
       }
     } catch (error) {
       if (!isAccountScopeCurrent(owner)) {
@@ -285,8 +296,8 @@ export const useRegisterFirstPartyCommands = () => {
     });
 
     assertAccountScopeCurrent(owner);
-    if (didRecall && queries.isActiveProject(projectId)) {
-      openWidgetPlacement({ getWidgetsForRegion, options: { preferredRegions: ['left'] }, typeId: 'video', widgets });
+    if (didRecall && queries.isActiveProject(projectId) && !isEditableHotkeyTarget(document.activeElement)) {
+      openPanel('video');
     }
   };
 
@@ -476,13 +487,7 @@ export const useRegisterFirstPartyCommands = () => {
         title: 'Cancel all queue items',
       }),
       commandApi.register({
-        handler: () =>
-          openWidgetPlacement({
-            getWidgetsForRegion,
-            options: { preferredRegions: ['left'] },
-            typeId: 'generate',
-            widgets,
-          }),
+        handler: () => openPanel('generate'),
         id: 'app.selectGenerateTab',
         title: 'Open Generate',
       }),
@@ -498,13 +503,7 @@ export const useRegisterFirstPartyCommands = () => {
         title: 'Open Canvas',
       }),
       commandApi.register({
-        handler: () =>
-          openWidgetPlacement({
-            getWidgetsForRegion,
-            options: { preferredRegions: ['left'] },
-            typeId: 'upscale',
-            widgets,
-          }),
+        handler: () => openPanel('upscale'),
         id: 'app.selectUpscalingTab',
         title: 'Open Upscale',
       }),
@@ -530,26 +529,16 @@ export const useRegisterFirstPartyCommands = () => {
         title: 'Open Model Manager',
       }),
       commandApi.register({
-        handler: () =>
-          openWidgetPlacement({
-            getWidgetsForRegion,
-            options: { preferredRegions: ['right', 'bottom'] },
-            typeId: 'queue',
-            widgets,
-          }),
+        handler: () => openPanel('queue'),
         id: 'app.selectQueueTab',
         title: 'Open Queue',
       }),
       commandApi.register({ handler: openWidgetsDialog, id: 'app.openWidgets', title: 'Show widgets' }),
       commandApi.register({
         handler: () => {
-          openWidgetPlacement({
-            getWidgetsForRegion,
-            options: { preferredRegions: ['left'] },
-            typeId: 'generate',
-            widgets,
-          });
-          window.requestAnimationFrame(() => focusPositivePrompt());
+          if (openPanel('generate').ok) {
+            revealPositivePrompt('generate');
+          }
         },
         id: 'app.focusPrompt',
         title: 'Focus prompt',
@@ -602,6 +591,10 @@ export const useRegisterFirstPartyCommands = () => {
       }),
       commandApi.register({
         handler: () => {
+          if (focus.isPanelAutoHidden('left')) {
+            focus.focusRegion('left');
+            return;
+          }
           const toggle = resolvePanelToggle(queries.getSnapshot().activeProject.widgetRegions, ['left']);
 
           for (const region of toggle.regions) {
@@ -613,6 +606,10 @@ export const useRegisterFirstPartyCommands = () => {
       }),
       commandApi.register({
         handler: () => {
+          if (focus.isPanelAutoHidden('right')) {
+            focus.focusRegion('right');
+            return;
+          }
           const toggle = resolvePanelToggle(queries.getSnapshot().activeProject.widgetRegions, ['right']);
 
           for (const region of toggle.regions) {

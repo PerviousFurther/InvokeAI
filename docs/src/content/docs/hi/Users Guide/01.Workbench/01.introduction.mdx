@@ -1,7 +1,7 @@
 ---
 title: गाइडेड टूर
 description: Invoke workbench कैसे व्यवस्थित है, rails और center में पैनल कैसे व्यवस्थित करें, और पसंदीदा व्यवस्थाओं को layout presets के रूप में कैसे सहेजें।
-lastUpdated: 2026-10-30
+lastUpdated: 2026-12-17
 ---
 
 import WorkbenchLayout from '@components/WorkbenchLayout.astro';
@@ -43,7 +43,7 @@ Invoke की मुख्य विंडो, यानी **workbench**, प�
 - Side पैनल को collapse करने और center को ज़्यादा जगह देने के लिए, पहले से दिख रहे पैनल के आइकन पर क्लिक करें। पैनल को उसी चौड़ाई पर वापस लाने के लिए फिर से क्लिक करें।
 - किसी side पैनल की चौड़ाई बदलने के लिए उसके और center के बीच के **resize handle** को खींचें। उसके सबसे संकरे आकार से काफ़ी आगे खींचने पर वह collapse हो जाता है।
 
-जब विंडो संकरी होती है, तो side पैनल ज़रूरत के अनुसार सिकुड़ जाते हैं, ताकि center की चौड़ाई हमेशा उपयोग लायक बनी रहे।
+डेस्कटॉप पर विंडो संकरी होने पर workbench एक बार में एक ही side पैनल दिखाता है, ताकि center में जगह बनी रहे। दूसरी तरफ़ का पैनल देखने के लिए उस rail का आइकन क्लिक करें या उसका शॉर्टकट इस्तेमाल करें। विंडो चौड़ी करने पर दोनों खुले पैनल फिर दिखने लगते हैं। पैनलों की सहेजी हुई चौड़ाई नहीं बदलती।
 
 ### Center पैनल
 
@@ -63,7 +63,9 @@ Preview के हेडर में मौजूद उसका **Auto-switch
 
 Gallery में या Preview के तीरों से खुद कोई पूरा आइटम चुनने पर Auto-switch **Off** हो जाता है, ताकि आपका चुनाव स्क्रीन पर बना रहे, जब तक आप फिर से कोई मोड नहीं चुनते। ऐसी इमेज चुनने पर जो अभी जनरेट हो रही है, यानी Gallery या filmstrip में जनरेट हो रही कोई tile, यह **In progress** पर चला जाता है और उस इमेज को जनरेट होने के दौरान स्क्रीन पर रखता है, भले ही उसके बगल में कोई दूसरी शुरू हो जाए। Canvas staging area का अपना Auto-switch भी इन्हीं नियमों का पालन करता है। यह सेटिंग project के साथ सहेजी जाती है। इस सेटिंग के आने से पहले बनाए गए projects इसे **Off** पर रखकर खुलते हैं।
 
-Preview के हेडर में उस इमेज के लिए अगले कदम होते हैं जिसे वह दिखा रहा है। Mini gallery खोलने और किसी दूसरी इमेज या वीडियो पर जाने के लिए इसकी शुरुआत में board और आइटम के नाम पर क्लिक करें। **Edit** खोलता है: Edit on Canvas, Upscale, Send to Video, Add to Canvas as… और New project from image; **Use** इमेज को reference, control या prompt template के रूप में देता है, और उसकी सेटिंग्स दोबारा उपयोग करता है: **Remix image** (<kbd>R</kbd>), **All settings** (<kbd>A</kbd>), **Use prompt** (<kbd>P</kbd>), **Use seed** (<kbd>S</kbd>), **Use size** (<kbd>D</kbd>) और **Use CLIP skip**। हर आइटम बताता है कि वह क्या करता है। **⋮** मेनू में बाकी सब है: कॉपी, डाउनलोड, Load workflow, Select for compare, Move to board, Delete और भी बहुत कुछ। 560 pixels से संकरा Preview, और किसी भी चौड़ाई पर side rail में मौजूद Preview, **Edit** और **Use** को आइकनों के रूप में दिखाता है और **Select for compare** को **⋮** में ले जाता है। 280 pixels से कम पर केवल तारा और **⋮** बचते हैं, और **⋮** में सब कुछ होता है।
+Preview के हेडर में उस इमेज के लिए अगले कदम होते हैं जिसे वह दिखा रहा है। Mini gallery खोलने और किसी दूसरी इमेज या वीडियो पर जाने के लिए इसकी शुरुआत में board और आइटम के नाम पर क्लिक करें। **Edit** खोलता है: Edit on Canvas, Upscale, Send to Video, Add to Canvas as… और New project from image; **Use** इमेज को reference, control या prompt template के रूप में देता है, और उसकी सेटिंग्स दोबारा उपयोग करता है: **Remix image** (<kbd>R</kbd>), **All settings** (<kbd>A</kbd>), **Use prompt** (<kbd>P</kbd>), **Use seed** (<kbd>S</kbd>), **Use size** (<kbd>D</kbd>) और **Use CLIP skip**। हर आइटम बताता है कि वह क्या करता है। **⋮** मेनू में कॉपी, डाउनलोड, Load workflow, Move to board और Delete जैसे अन्य विकल्प मिलते हैं।
+
+Preview के हेडर से इमेज के लिए सीधे **Compare** या वीडियो के लिए **Copy current frame** चुनें। अगर Preview की चौड़ाई 560 पिक्सेल से कम है या वह side rail में है, तो ये विकल्प और उपलब्ध मेनू आइकन के रूप में दिखते हैं। 280 पिक्सेल से कम चौड़ाई पर आइटम के टूलबार में सिर्फ़ तारा और **⋮** दिखते हैं। बाकी विकल्पों के लिए **⋮** खोलें।
 
 **Select for compare** दिखाई गई इमेज को आपकी अगली चुनी गई इमेज से तुलना करने के लिए रखता है। इंतज़ार के दौरान, बटन दबा हुआ रहता है, Preview *Pick another image to compare with this one* कहता है, और Gallery में इमेज के thumbnail पर **Compare** लेबल लगता है। Gallery या filmstrip में कोई दूसरी इमेज चुनें, या तीर कुंजियों से उस पर जाएँ, और तुलना खुल जाती है। इसे रद्द करने के लिए, बटन पर फिर से क्लिक करें, Preview में **Cancel** पर क्लिक करें, या <kbd>Esc</kbd> दबाएँ; कई आइटम चुनने, selection साफ़ करने, या Auto-switch द्वारा दिखाया गया कोई नया नतीजा भी इसे रद्द कर देता है। <kbd>Esc</kbd> खुली हुई तुलना को भी बंद करता है, और तुलना के दौरान **Compare** इमेज चुनने पर दोनों की जगह बदल जाती है।
 

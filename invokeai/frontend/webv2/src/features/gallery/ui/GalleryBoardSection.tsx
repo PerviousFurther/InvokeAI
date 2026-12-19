@@ -52,7 +52,7 @@ export const GalleryBoardSection = ({
           </Collapsible.Indicator>
           <Text
             as="span"
-            fontSize="xs"
+            fontSize="sm"
             fontWeight="600"
             letterSpacing="wide"
             lineHeight="1"
@@ -62,7 +62,7 @@ export const GalleryBoardSection = ({
             {label}
           </Text>
           {count !== undefined ? (
-            <Text as="span" color="fg.muted" fontSize="xs" fontVariantNumeric="tabular-nums" lineHeight="1">
+            <Text as="span" color="fg.muted" fontSize="sm" fontVariantNumeric="tabular-nums" lineHeight="1">
               {count}
             </Text>
           ) : null}

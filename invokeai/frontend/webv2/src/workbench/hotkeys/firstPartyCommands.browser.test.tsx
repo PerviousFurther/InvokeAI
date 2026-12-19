@@ -135,7 +135,7 @@ afterEach(async () => {
   workbench.generateValues = {};
 });
 
-it('recalls from hotkeys on top of recalls and edits committed while the image record loaded', async () => {
+it('applies pending hotkey recalls over newer edits without interrupting the field being edited', async () => {
   const model = {
     base: 'sdxl',
     file_size: 1,
@@ -160,6 +160,7 @@ it('recalls from hotkeys on top of recalls and edits committed while the image r
     thumbnailUrl: '/selected-thumb.png',
     width: 512,
   };
+  const open = vi.fn();
   let finishRead: ((metadata: unknown) => void) | undefined;
 
   accountLifecycle.activate('hotkey-recall-account');
@@ -182,7 +183,7 @@ it('recalls from hotkeys on top of recalls and edits committed while the image r
     layout: {},
     notifications: { add: vi.fn() },
     queue: {},
-    widgets: { open: vi.fn() },
+    widgets: { open },
   };
   await renderCommands();
 
@@ -196,12 +197,22 @@ it('recalls from hotkeys on top of recalls and edits committed while the image r
   });
   expect(recallFixtures.metadata).toHaveBeenCalledOnce();
   workbench.generateValues = { ...workbench.generateValues, steps: 42 };
-  await act(async () => {
-    finishRead?.({ positive_prompt: 'recalled prompt', seed: 7 });
-    await Promise.all(recalls);
-  });
+  const search = document.createElement('input');
+  search.type = 'search';
+  document.body.append(search);
+  try {
+    search.focus();
+    await act(async () => {
+      finishRead?.({ positive_prompt: 'recalled prompt', seed: 7 });
+      await Promise.all(recalls);
+    });
 
-  expect(workbench.generateValues).toMatchObject({ positivePrompt: 'recalled prompt', seed: 7, steps: 42 });
+    expect(workbench.generateValues).toMatchObject({ positivePrompt: 'recalled prompt', seed: 7, steps: 42 });
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(search);
+  } finally {
+    search.remove();
+  }
 });
 
 describe('viewer recall keys on a selected video', () => {

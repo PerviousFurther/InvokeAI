@@ -1,5 +1,4 @@
 import { Icon, Menu, Portal } from '@chakra-ui/react';
-import { useGenerationUi } from '@features/generation/ui/GenerationUiContext';
 import { IconButton } from '@platform/ui/Button';
 import { MenuContent } from '@platform/ui/Menu';
 import { Tooltip, useTooltipTriggerIds } from '@platform/ui/Tooltip';
@@ -19,16 +18,15 @@ export const GenerationSectionJumpMenu = ({ panelId }: { panelId: string | undef
   const { t } = useTranslation();
   const ids = useTooltipTriggerIds();
   const sections = usePanelSections(panelId);
-  const ui = useGenerationUi();
   const handleSelect = useCallback(
     ({ value }: { value: string }) => {
       const section = sections.find((entry) => entry.key === value);
 
       if (section) {
-        revealPanelSection(section, ui.sectionPreferences.setSectionsOpen);
+        revealPanelSection(section);
       }
     },
-    [sections, ui]
+    [sections]
   );
 
   if (sections.length < 2) {

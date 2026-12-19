@@ -1,6 +1,7 @@
 import { getSessionUserId } from '@features/identity';
 import { useMountEffect } from '@platform/react/useMountEffect';
 import { socketHub } from '@platform/transport/socketHub';
+import { useWorkbenchFocus } from '@workbench/focusRegions';
 import { isEditableHotkeyTarget } from '@workbench/hotkeys/keys';
 import {
   attachRecallParametersRuntime,
@@ -16,6 +17,7 @@ import { useTranslation } from 'react-i18next';
  */
 export const RecallParametersRuntime = () => {
   const store = useWorkbenchInternalStore();
+  const { revealPanel } = useWorkbenchFocus();
   const { getWidgetsForRegion } = useWorkbenchWidgetRegistry();
   // Captured once at mount; i18next resolves it against the current language at each call.
   const { t } = useTranslation();
@@ -24,6 +26,7 @@ export const RecallParametersRuntime = () => {
     const reveal = {
       getWidgetsForRegion,
       isEditingText: () => isEditableHotkeyTarget(document.activeElement),
+      revealPanel,
     };
     const recall = attachRecallParametersRuntime({
       commands: store.commands,

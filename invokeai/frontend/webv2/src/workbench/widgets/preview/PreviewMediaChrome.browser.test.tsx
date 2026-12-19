@@ -386,7 +386,7 @@ describe('Preview mixed media actions', () => {
 
     const copyFrame = host?.querySelector<HTMLButtonElement>('[aria-label="Copy Current Frame"]');
     const star = host?.querySelector<HTMLButtonElement>('[aria-label="Unstar video"]');
-    expect(copyFrame).not.toBeNull();
+    expect(copyFrame?.textContent).toContain('Copy Current Frame');
     expect(copyFrame?.disabled).toBe(true);
     expect(host?.querySelector('[aria-label="Details"]')).toBeNull();
     expect(star).not.toBeNull();
@@ -399,7 +399,7 @@ describe('Preview mixed media actions', () => {
     await render(
       <PreviewActionStrip
         actions={actions}
-        density="full"
+        density="compact"
         isVideoFrameCopyAvailable
         item={sharedVideo}
         onCopyCurrentFrame={onCopyCurrentFrame}

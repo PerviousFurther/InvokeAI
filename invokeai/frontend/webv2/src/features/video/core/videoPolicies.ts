@@ -95,7 +95,7 @@ export type VideoNegativePromptUsage = 'always' | 'cfg-gated' | 'never';
 
 export interface VideoTargetResolutionOption {
   id: VideoTargetResolution;
-  label: string;
+  labelKey: string;
   /** Absent means one pass. Two stages render at half this canvas, upscale the latent x2, then refine. */
   stages?: 2;
 }
@@ -210,16 +210,16 @@ export const MINIMAX_H3_REF2V_TURBO_ACCELERATOR: VideoAcceleratorConfig = {
 };
 
 const WAN_TARGET_RESOLUTION_OPTIONS: readonly VideoTargetResolutionOption[] = [
-  { id: '480p', label: '480p (Wan native)' },
-  { id: '720p', label: '720p (Wan native)' },
-  { id: '1080p', label: '1080p (extrapolated)' },
+  { id: '480p', labelKey: 'widgets.video.resolutions.wan480' },
+  { id: '720p', labelKey: 'widgets.video.resolutions.wan720' },
+  { id: '1080p', labelKey: 'widgets.video.resolutions.wan1080' },
 ];
 
 const MINIMAX_H3_TARGET_RESOLUTION_OPTIONS: readonly VideoTargetResolutionOption[] = [
-  { id: '768 highres', label: '768 highres (H3 native)' },
-  { id: '768 lowres', label: '768 lowres (fast preview)' },
-  { id: '480p', label: '480p draft (short edge 480)' },
-  { id: '544p', label: '544p draft (short edge 544)' },
+  { id: '768 highres', labelKey: 'widgets.video.resolutions.h3High' },
+  { id: '768 lowres', labelKey: 'widgets.video.resolutions.h3Low' },
+  { id: '480p', labelKey: 'widgets.video.resolutions.h3Draft480' },
+  { id: '544p', labelKey: 'widgets.video.resolutions.h3Draft544' },
 ];
 
 const WAN_FRAMES: VideoFramesGridPolicy = {
@@ -315,11 +315,11 @@ const MINIMAX_H3_REF2VA: VideoVariantConfig = {
 export const LTX2_MIN_TWO_STAGE_STEPS = 2;
 
 const LTX2_TARGET_RESOLUTION_OPTIONS: readonly VideoTargetResolutionOption[] = [
-  { id: '512p', label: '512p (fastest)' },
-  { id: '704p', label: '704p' },
-  { id: '768p', label: '768p (sharpest)' },
-  { id: '1024p', label: '1024p (2-stage)', stages: 2 },
-  { id: '1536p', label: '1536p (2-stage, very slow)', stages: 2 },
+  { id: '512p', labelKey: 'widgets.video.resolutions.ltx512' },
+  { id: '704p', labelKey: 'widgets.video.resolutions.ltx704' },
+  { id: '768p', labelKey: 'widgets.video.resolutions.ltx768' },
+  { id: '1024p', labelKey: 'widgets.video.resolutions.ltx1024', stages: 2 },
+  { id: '1536p', labelKey: 'widgets.video.resolutions.ltx1536', stages: 2 },
 ];
 
 const LTX2_FRAMES: VideoFramesGridPolicy = {

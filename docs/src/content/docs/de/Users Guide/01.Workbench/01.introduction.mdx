@@ -1,7 +1,7 @@
 ---
 title: Rundgang
 description: Wie die Invoke-Workbench aufgebaut ist, wie Sie Panels in den Seitenleisten und in der Mitte anordnen und wie Sie bevorzugte Anordnungen als Layout-Presets speichern.
-lastUpdated: 2026-10-30
+lastUpdated: 2026-12-17
 ---
 
 import WorkbenchLayout from '@components/WorkbenchLayout.astro';
@@ -43,7 +43,7 @@ Die **linke Seitenleiste** ist für Panels, mit denen Sie *erstellen*, etwa **Ge
 - Klicken Sie auf das Symbol des bereits angezeigten Panels, um das Seitenpanel einzuklappen und der Mitte mehr Platz zu geben. Klicken Sie erneut darauf, um das Panel in derselben Breite zurückzuholen.
 - Ziehen Sie den **Größenziehpunkt** zwischen einem Seitenpanel und der Mitte, um seine Breite zu ändern. Wenn Sie deutlich über die schmalste Größe hinaus ziehen, wird es eingeklappt.
 
-Seitenpanels schrumpfen bei Bedarf, wenn das Fenster schmal wird, sodass die Mitte immer eine nutzbare Breite behält.
+In schmalen Desktopfenstern zeigt die Workbench jeweils nur ein Seitenpanel, damit in der Mitte Platz bleibt. Klicken Sie zum Wechseln auf ein Symbol in der gegenüberliegenden Seitenleiste oder verwenden Sie das Tastenkürzel. Wenn Sie das Fenster verbreitern, sehen Sie wieder beide geöffneten Panels. Die gespeicherten Panelbreiten bleiben erhalten.
 
 ### Das zentrale Panel
 
@@ -63,7 +63,9 @@ Die Schaltfläche **Auto-switch** im Kopfbereich der Vorschau zeigt den aktuelle
 
 Wenn Sie selbst ein fertiges Element auswählen, in der Galerie oder mit den Pfeilen der Vorschau, wird Auto-switch auf **Off** gestellt, damit Ihre Auswahl sichtbar bleibt, bis Sie wieder einen Modus wählen. Wenn Sie ein Bild auswählen, das noch generiert wird, also eine Kachel in Generierung in der Galerie oder im Filmstreifen, wird Auto-switch auf **In progress** gestellt, und dieses Bild bleibt während der Generierung sichtbar, selbst wenn daneben ein weiteres beginnt. Das eigene Auto-switch des Staging-Bereichs auf dem Canvas folgt denselben Regeln. Die Einstellung wird mit dem Projekt gespeichert. Projekte, die erstellt wurden, bevor es diese Einstellung gab, öffnen mit **Off**.
 
-Der Kopfbereich der Vorschau enthält die nächsten Schritte für das angezeigte Bild. Klicken Sie auf den Board- und Elementnamen am Anfang, um eine Mini-Galerie zu öffnen und zu einem anderen Bild oder Video zu springen. **Edit** öffnet Edit on Canvas, Upscale, Send to Video, Add to Canvas as… und New project from image; **Use** bietet das Bild als Referenz, als Steuerung oder als Prompt-Vorlage an und übernimmt seine Einstellungen: **Remix image** (<kbd>R</kbd>), **All settings** (<kbd>A</kbd>), **Use prompt** (<kbd>P</kbd>), **Use seed** (<kbd>S</kbd>), **Use size** (<kbd>D</kbd>) und **Use CLIP skip**. Jeder Eintrag sagt, was er tut. Das Menü **⋮** enthält den Rest: Kopieren, Herunterladen, Load workflow, Select for compare, Move to board, Delete und mehr. Eine Vorschau, die schmaler als 560 Pixel ist, und eine Vorschau in einer Seitenleiste bei beliebiger Breite zeigen **Edit** und **Use** als Symbole und verschieben **Select for compare** in **⋮**. Unter 280 Pixeln bleiben nur der Stern und **⋮**, und **⋮** enthält alles.
+Der Kopfbereich der Vorschau enthält die nächsten Schritte für das angezeigte Bild. Klicken Sie auf den Board- und Elementnamen am Anfang, um eine Mini-Galerie zu öffnen und zu einem anderen Bild oder Video zu springen. **Edit** öffnet Edit on Canvas, Upscale, Send to Video, Add to Canvas as… und New project from image; **Use** bietet das Bild als Referenz, als Steuerung oder als Prompt-Vorlage an und übernimmt seine Einstellungen: **Remix image** (<kbd>R</kbd>), **All settings** (<kbd>A</kbd>), **Use prompt** (<kbd>P</kbd>), **Use seed** (<kbd>S</kbd>), **Use size** (<kbd>D</kbd>) und **Use CLIP skip**. Jeder Eintrag sagt, was er tut. Das Menü **⋮** bietet weitere Aktionen wie Kopieren, Herunterladen, Load workflow, Move to board und Delete.
+
+Im Kopfbereich der Vorschau können Sie bei Bildern direkt **Compare** und bei Videos **Copy current frame** wählen. Bei einer Breite unter 560 Pixeln oder in einer Seitenleiste werden diese Aktionen und die verfügbaren Menüs als Symbole angezeigt. Unter 280 Pixeln bleiben in der Werkzeugleiste für das Element nur der Stern und **⋮**. Die übrigen Aktionen finden Sie unter **⋮**.
 
 **Select for compare** merkt sich das angezeigte Bild, um es mit dem nächsten Bild zu vergleichen, das Sie auswählen. Während es wartet, bleibt die Schaltfläche gedrückt, die Vorschau zeigt *Pick another image to compare with this one*, und die Miniaturansicht des Bildes in der Galerie ist mit **Compare** beschriftet. Wählen Sie ein anderes Bild in der Galerie oder im Filmstreifen aus oder wechseln Sie mit den Pfeiltasten zu einem, und der Vergleich öffnet sich. Um ihn abzubrechen, klicken Sie erneut auf die Schaltfläche, klicken Sie in der Vorschau auf **Cancel** oder drücken Sie <kbd>Esc</kbd>; auch die Auswahl mehrerer Elemente, das Aufheben der Auswahl oder ein neues Ergebnis, das Auto-switch anzeigt, bricht ihn ab. <kbd>Esc</kbd> schließt außerdem einen geöffneten Vergleich, und wenn Sie während des Vergleichs das **Compare**-Bild auswählen, werden die beiden vertauscht.
 

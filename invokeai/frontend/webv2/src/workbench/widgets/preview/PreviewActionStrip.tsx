@@ -4,7 +4,7 @@ import type { ImageActions, ImageContextMenuVariant } from '@workbench/image-act
 import { Icon, HStack, Menu, Portal } from '@chakra-ui/react';
 import { galleryImageItemToGalleryImage, isGalleryImageItem, toGalleryItemRef } from '@features/gallery/contracts';
 import { canCopyImage } from '@platform/browser/clipboard';
-import { Button, IconButton, ToggleIconButton } from '@platform/ui/Button';
+import { Button, IconButton } from '@platform/ui/Button';
 import { MenuContent } from '@platform/ui/Menu';
 import { Tooltip, useTooltipTriggerIds } from '@platform/ui/Tooltip';
 import { releaseFocusOnRemoval } from '@workbench/focusRegions';
@@ -24,7 +24,7 @@ import {
   StarIcon,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useMemo, useState, type ComponentProps, type MouseEvent, type Ref } from 'react';
+import { useCallback, useMemo, useState, type ComponentProps, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { PreviewDensity } from './previewDensity';
@@ -65,17 +65,13 @@ export const PreviewActionStrip = ({
     [actions, item]
   );
   const isCompareArmed = onCancelCompare !== undefined;
-  const toggleCompare = useCallback(
-    (checked: boolean) => {
-      if (!checked) {
-        onCancelCompare?.();
-      } else if (image) {
-        actions.selectForCompare(image);
-      }
-    },
-    [actions, image, onCancelCompare]
-  );
-  const copyCurrentFrame = useCallback(() => onCopyCurrentFrame?.(), [onCopyCurrentFrame]);
+  const toggleCompare = useCallback(() => {
+    if (onCancelCompare) {
+      onCancelCompare();
+    } else if (image) {
+      actions.selectForCompare(image);
+    }
+  }, [actions, image, onCancelCompare]);
   const hasItemMenus = density !== 'minimal';
   const openMenu = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
@@ -86,77 +82,79 @@ export const PreviewActionStrip = ({
     [hasItemMenus, onOpenMenu]
   );
   const starLabel = t(STAR_LABEL_KEYS[item.kind][item.starred ? 'on' : 'off']);
-  const starButton = (
-    <Tooltip content={starLabel}>
-      <IconButton aria-label={starLabel} color="fg.muted" size="sm" variant="ghost" onClick={toggleStar}>
-        <Icon as={StarIcon} boxSize="3.5" fill={item.starred ? 'currentColor' : 'none'} />
-      </IconButton>
-    </Tooltip>
-  );
   // Focus comes back to the ⋮ when its menu closes, and the strip goes with the selection.
   const menuButtonRef = useCallback(
     (node: HTMLButtonElement | null) => (node && getRegion ? releaseFocusOnRemoval(node, getRegion) : undefined),
     [getRegion]
   );
-  const menuButton = onOpenMenu ? (
-    <StripIconButton
-      ref={menuButtonRef}
-      icon={EllipsisVerticalIcon}
-      label={t('widgets.preview.imageActions')}
-      onClick={openMenu}
-    />
-  ) : null;
-
-  if (density === 'compact') {
-    return (
-      <HStack flexShrink={0} gap="0.5">
-        {image ? <EditMenu actions={actions} image={image} isIconOnly /> : null}
-        <UseMenu actions={actions} isIconOnly item={item} />
-        {starButton}
-        {menuButton}
-      </HStack>
-    );
-  }
-
-  if (density !== 'full') {
-    return (
-      <HStack flexShrink={0} gap="0.5">
-        {starButton}
-        {menuButton}
-      </HStack>
-    );
-  }
+  const isCompact = density === 'compact';
+  const compareLabel = t('widgets.preview.selectForCompare');
+  const copyLabel = t('widgets.preview.copyCurrentFrame');
+  const moreLabel = t('widgets.preview.imageActions');
 
   return (
     <HStack flexShrink={0} gap="0.5">
-      {/* Lead with the labelled next steps; videos have no Edit or compare, matching context-menu eligibility. */}
-      {image ? <EditMenu actions={actions} image={image} /> : null}
-      <UseMenu actions={actions} item={item} />
-      {image ? (
-        // A fixed name with the state in aria-pressed, as the routing lock is: pressed, it waits for a second image.
-        <ToggleIconButton
-          bg={isCompareArmed ? 'accent.subtle' : undefined}
-          checked={isCompareArmed}
-          color={isCompareArmed ? 'accent.fg' : 'fg.muted'}
-          icon={ImagesIcon}
-          label={t('widgets.preview.selectForCompare')}
-          tooltip={isCompareArmed ? t('widgets.preview.compareArmedTooltip') : undefined}
+      {hasItemMenus ? (
+        <>
+          {image ? <EditMenu actions={actions} image={image} isIconOnly={isCompact} /> : null}
+          <UseMenu actions={actions} isIconOnly={isCompact} item={item} />
+          {image ? (
+            <Tooltip content={isCompareArmed ? t('widgets.preview.compareArmedTooltip') : compareLabel}>
+              <Button
+                aria-label={compareLabel}
+                aria-pressed={isCompareArmed}
+                bg={isCompareArmed ? 'accent.subtle' : undefined}
+                color={isCompareArmed ? 'accent.fg' : 'fg'}
+                px={isCompact ? '0' : '1.5'}
+                size="sm"
+                variant="ghost"
+                onClick={toggleCompare}
+              >
+                <Icon as={ImagesIcon} boxSize="3.5" />
+                {isCompact ? null : t('widgets.preview.compare')}
+              </Button>
+            </Tooltip>
+          ) : null}
+          {item.kind === 'video' && onCopyCurrentFrame ? (
+            <IconButton
+              aria-label={copyLabel}
+              disabled={!isVideoFrameCopyAvailable}
+              px={isCompact ? '0' : '1.5'}
+              size="sm"
+              tooltip={copyLabel}
+              unavailableReason={canCopyImage() ? undefined : t('common.copyUnavailable')}
+              variant="ghost"
+              onClick={onCopyCurrentFrame}
+            >
+              <Icon as={CopyIcon} boxSize="3.5" />
+              {isCompact ? null : copyLabel}
+            </IconButton>
+          ) : null}
+        </>
+      ) : null}
+      <IconButton
+        aria-label={starLabel}
+        color={item.starred ? 'accent.fg' : 'fg.muted'}
+        size="sm"
+        tooltip={starLabel}
+        variant="ghost"
+        onClick={toggleStar}
+      >
+        <Icon as={StarIcon} boxSize="3.5" fill={item.starred ? 'currentColor' : 'none'} />
+      </IconButton>
+      {onOpenMenu ? (
+        <IconButton
+          ref={menuButtonRef}
+          aria-label={moreLabel}
+          color="fg.muted"
+          size="sm"
+          tooltip={moreLabel}
           variant="ghost"
-          onCheckedChange={toggleCompare}
-        />
+          onClick={openMenu}
+        >
+          <Icon as={EllipsisVerticalIcon} boxSize="3.5" />
+        </IconButton>
       ) : null}
-      {starButton}
-      {item.kind === 'video' && onCopyCurrentFrame ? (
-        <StripIconButton
-          // Without a clipboard (plain HTTP) the control says why; a frame still loading only disables it.
-          disabled={!isVideoFrameCopyAvailable}
-          icon={CopyIcon}
-          label={t('widgets.preview.copyCurrentFrame')}
-          unavailableReason={canCopyImage() ? undefined : t('common.copyUnavailable')}
-          onClick={copyCurrentFrame}
-        />
-      ) : null}
-      {menuButton}
     </HStack>
   );
 };
@@ -173,7 +171,7 @@ interface ItemMenuProps {
   actions: ImageActions;
   image: GalleryImage;
   /** Compact chrome: the icon and chevron alone, named by the tooltip and accessible name. */
-  isIconOnly?: boolean;
+  isIconOnly: boolean;
 }
 
 /** The header's ghost menu trigger: icon, text and chevron, or the icon and chevron alone where width is short. */
@@ -192,10 +190,10 @@ const ItemMenuTrigger = ({
   <Button
     {...triggerProps}
     aria-label={label}
-    color="fg.muted"
+    color="fg"
     gap={isIconOnly ? '0' : undefined}
     minW={isIconOnly ? '0' : undefined}
-    px={isIconOnly ? '0.5' : undefined}
+    px={isIconOnly ? '0.5' : '1.5'}
     size="sm"
     variant="ghost"
   >
@@ -207,7 +205,7 @@ const ItemMenuTrigger = ({
 );
 
 /** Every way to continue working with the image, Edit on Canvas first. */
-const EditMenu = ({ actions, image, isIconOnly = false }: ItemMenuProps) => {
+const EditMenu = ({ actions, image, isIconOnly }: ItemMenuProps) => {
   const { t } = useTranslation();
   const label = t('widgets.preview.editThisImage');
   const ids = useTooltipTriggerIds();
@@ -240,7 +238,7 @@ const EditMenu = ({ actions, image, isIconOnly = false }: ItemMenuProps) => {
 /** The item as an input, or its recorded settings. */
 const UseMenu = ({
   actions,
-  isIconOnly = false,
+  isIconOnly,
   item,
 }: Omit<ItemMenuProps, 'image'> & {
   item: GalleryItem;
@@ -292,33 +290,3 @@ const UseMenuItems = ({ actions, image }: { actions: ImageActions; image: Galler
     />
   );
 };
-
-const StripIconButton = ({
-  disabled,
-  icon,
-  label,
-  ref,
-  unavailableReason,
-  onClick,
-}: {
-  disabled?: boolean;
-  icon: LucideIcon;
-  label: string;
-  ref?: Ref<HTMLButtonElement>;
-  unavailableReason?: string;
-  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
-}) => (
-  <IconButton
-    ref={ref}
-    aria-label={label}
-    color="fg.muted"
-    disabled={disabled}
-    size="sm"
-    tooltip={label}
-    unavailableReason={unavailableReason}
-    variant="ghost"
-    onClick={onClick}
-  >
-    <Icon as={icon} boxSize="3.5" />
-  </IconButton>
-);

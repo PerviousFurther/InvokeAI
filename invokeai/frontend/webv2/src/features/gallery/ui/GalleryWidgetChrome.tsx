@@ -31,7 +31,6 @@ import { useGalleryDestination } from './useGalleryDestination';
 
 type GalleryChromeProps = { region: GalleryWidgetProps['region'] };
 
-const LABEL_EXPANDED_PROPS = { bg: 'transparent' } as const;
 // Room for the board button's focus ring.
 const LABEL_CLIP_CSS = { overflow: 'clip', overflowClipMargin: '4px' } as const;
 /** About half the header row, less 3rem for the label's fixed parts, so both names get equal room and truncate. */
@@ -99,7 +98,6 @@ export const GalleryWidgetLabel = ({ region }: GalleryChromeProps) => {
       </Text>
       {/* No tooltip: it renders over the button and steals its hover. */}
       <Button
-        _expanded={LABEL_EXPANDED_PROPS}
         aria-expanded={!isCollapsed}
         aria-label={t('widgets.gallery.toggleBoardsNamed', { name: boardName })}
         flexShrink={1}
@@ -107,7 +105,7 @@ export const GalleryWidgetLabel = ({ region }: GalleryChromeProps) => {
         minW="0"
         ps="0.5"
         size="sm"
-        variant="ghost"
+        variant="outline"
         onClick={toggleBoards}
       >
         {selectedBoard ? <BoardCover board={selectedBoard} /> : <BoardCoverIcon icon={ImageIcon} />}
@@ -118,14 +116,14 @@ export const GalleryWidgetLabel = ({ region }: GalleryChromeProps) => {
             _rtl={MIRRORED_IN_RTL}
             as={isCollapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon}
             boxSize="3.5"
-            color="fg.subtle"
+            color="fg.muted"
             flexShrink={0}
           />
         ) : (
           <Icon
             as={isCollapsed ? ChevronsUpDownIcon : ChevronsDownUpIcon}
-            boxSize="3"
-            color="fg.subtle"
+            boxSize="3.5"
+            color="fg.muted"
             flexShrink={0}
           />
         )}

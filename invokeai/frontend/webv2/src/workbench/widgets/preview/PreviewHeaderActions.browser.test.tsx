@@ -72,6 +72,7 @@ void i18n.use(initReactI18next).init({
             },
           },
           preview: {
+            compare: 'Compare',
             compareArmedTooltip: 'Pick another image to compare · click to cancel',
             details: 'Details',
             editOnCanvas: 'Edit on Canvas',
@@ -427,6 +428,7 @@ describe('preview header Edit and Use', () => {
     await render();
     const compare = button('Select for Compare');
 
+    expect(compare).toHaveTextContent('Compare');
     expect(compare).toHaveAttribute('aria-pressed', 'false');
     await settle(() => compare.click());
     expect(itemActions.selectForCompare).toHaveBeenCalledExactlyOnceWith(
@@ -435,10 +437,12 @@ describe('preview header Edit and Use', () => {
 
     const cancelCompare = vi.fn();
     state.cancelCompare = cancelCompare;
+    state.density = 'compact';
     await settle(() => root?.unmount());
     await render();
     const pressed = button('Select for Compare');
 
+    expect(pressed.textContent).toBe('');
     expect(pressed).toHaveAttribute('aria-pressed', 'true');
     await settle(() => pressed.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })));
     await expect

@@ -18,7 +18,7 @@ import {
   registerPanelSection,
   soloPanelSection,
   toggleAllPanelSections,
-  useSectionPanelId,
+  useSectionPanel,
 } from './sectionPanel';
 
 type Props = {
@@ -70,10 +70,9 @@ const FIELDS_STYLES = {
   },
 } as const;
 const TRIGGER_STYLES = {
-  '&[data-state="open"]': { color: 'fg', pb: '2px' },
+  '&[data-state="open"]': { pb: '2px' },
   '&[data-state="open"] > [data-section-chip]': { bg: CHIP_SHOWN_BG, borderBottomRadius: SEAM_RADIUS },
   '&:hover > [data-section-chip]': { bg: TRAY_BG },
-  '&:not([data-state="open"]):hover': { color: 'fg' },
   '& > [data-section-chip][data-issues]': { bg: 'bg.error', color: 'fg.error' },
   '&:hover > [data-section-chip][data-issues]': { bg: 'red.hoverTint/20' },
   // The row is full-bleed, so the scroller would clip a ring drawn around it; the chip carries the ring, inset.
@@ -136,18 +135,37 @@ export const GenerateCollapsibleSection = ({
   const { sectionPreferences } = useGenerationUi();
   const key = useId();
   // Outside a panel (a section rendered on its own) the section is its own panel.
-  const panelId = useSectionPanelId() ?? key;
+  const panel = useSectionPanel();
+  const panelId = panel?.id ?? key;
+  const solo = panel?.soloKey !== undefined;
+  const selectionKey = sectionId ?? key;
   const [localOpen, setLocalOpen] = useState(defaultOpen ?? false);
+  // Model changes can mount more default-open sections after Solo was enabled.
   const isOpen =
-    sectionId === undefined ? localOpen : (sectionPreferences.sectionsOpen[sectionId] ?? defaultOpen ?? false);
+    (!solo || panel.soloKey === selectionKey) &&
+    (sectionId === undefined ? localOpen : (sectionPreferences.sectionsOpen[sectionId] ?? defaultOpen ?? false));
   const issueCount = useGenerateSectionIssueCount(sectionId);
   const { anchor, close, onRequestDismiss, open } = useContextMenu();
   const [menuFacts, setMenuFacts] = useState<MenuFacts | null>(null);
   const shownSummary = summary?.filter(isShownSummary) ?? [];
   const persist = sectionPreferences.setSectionsOpen;
 
+  const panelSections = () => getPanelSections(panelId);
+  const foldOthers = () => {
+    if (solo) {
+      panel.setSoloKey(selectionKey);
+    }
+    soloPanelSection(panelSections(), key, persist);
+  };
+  const toggleAll = () => {
+    panel?.setSoloKey(undefined);
+    toggleAllPanelSections(panelSections(), persist);
+  };
+
   const setOpen = (nextOpen: boolean) => {
-    if (sectionId === undefined) {
+    if (nextOpen && solo) {
+      foldOthers();
+    } else if (sectionId === undefined) {
       setLocalOpen(nextOpen);
     } else {
       persist({ [sectionId]: nextOpen });
@@ -165,8 +183,6 @@ export const GenerateCollapsibleSection = ({
     [key, label, panelId, sectionId]
   );
 
-  const panelSections = () => getPanelSections(panelId);
-
   // Alt-click solos the section; Shift-click opens every section in the panel, or folds them all when none is folded.
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (!(event.altKey || event.shiftKey)) {
@@ -174,12 +190,10 @@ export const GenerateCollapsibleSection = ({
     }
 
     event.preventDefault();
-    const root = event.currentTarget.parentElement!;
-
     if (event.altKey) {
-      soloPanelSection(panelSections(), root, persist);
+      foldOthers();
     } else {
-      toggleAllPanelSections(panelSections(), persist);
+      toggleAll();
     }
   };
 
@@ -243,6 +257,7 @@ export const GenerateCollapsibleSection = ({
       className="generate-section"
       css={SECTION_STYLES}
       data-generate-section={sectionId}
+      data-solo={solo ? '' : undefined}
       borderTopWidth="1px"
       transition="border-color var(--wb-motion-duration-medium)"
       open={isOpen}
@@ -260,7 +275,7 @@ export const GenerateCollapsibleSection = ({
         px="0.5"
         pt="1px"
         alignItems="center"
-        color="fg.muted"
+        color="fg"
         position="sticky"
         top={0}
         zIndex={1}
@@ -289,8 +304,8 @@ export const GenerateCollapsibleSection = ({
             alignItems="center"
             flexShrink={0}
             fontSize="md"
-            fontWeight="medium"
-            gap="1"
+            fontWeight="semibold"
+            gap="1.5"
             maxW="full"
             minW="0"
           >
@@ -390,18 +405,25 @@ export const GenerateCollapsibleSection = ({
         <Portal>
           <Menu.Positioner>
             <MenuContent>
-              <MenuItem
-                disabled={!menuFacts?.othersOpen}
-                value="fold-others"
-                onSelect={() => {
-                  if (menuFacts) {
-                    soloPanelSection(panelSections(), menuFacts.root, persist);
-                  }
-                }}
-              >
+              <MenuItem disabled={!menuFacts?.othersOpen} value="fold-others" onSelect={foldOthers}>
                 {t('widgets.generate.sectionMenu.foldOthers')}
               </MenuItem>
-              <MenuItem value="toggle-all" onSelect={() => toggleAllPanelSections(panelSections(), persist)}>
+              {panel ? (
+                <Menu.CheckboxItem
+                  checked={solo}
+                  value="solo"
+                  onCheckedChange={(enabled) => {
+                    panel.setSoloKey(enabled ? selectionKey : undefined);
+                    if (enabled) {
+                      foldOthers();
+                    }
+                  }}
+                >
+                  <Menu.ItemText>{t('widgets.generate.sectionMenu.solo')}</Menu.ItemText>
+                  <Menu.ItemIndicator />
+                </Menu.CheckboxItem>
+              ) : null}
+              <MenuItem value="toggle-all" onSelect={toggleAll}>
                 {menuFacts?.anyFolded
                   ? t('widgets.generate.sectionMenu.expandAll')
                   : t('widgets.generate.sectionMenu.foldAll')}

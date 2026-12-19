@@ -56,7 +56,8 @@ export interface GallerySettings {
   boardOrderBy: GalleryBoardOrderBy;
   boardOrderDir: GalleryOrderDir;
   boardPanelCollapsed: boolean;
-  boardPanelHeightPx: number;
+  /** Null lets the stacked layout allocate space according to its height. */
+  boardPanelHeightPx: number | null;
   boardPanelWidthPx: number;
   collapsedBoardSections: GalleryBoardSectionId[];
   /** Oldest first. */
@@ -86,7 +87,7 @@ export const DEFAULT_GALLERY_SETTINGS: GallerySettings = {
   boardOrderBy: 'created_at',
   boardOrderDir: 'DESC',
   boardPanelCollapsed: false,
-  boardPanelHeightPx: 280,
+  boardPanelHeightPx: null,
   boardPanelWidthPx: 240,
   collapsedBoardSections: [],
   collapsedProjectGroupIds: [],
@@ -116,10 +117,10 @@ const isBoardOrderBy = (value: unknown): value is GalleryBoardOrderBy =>
 const isBoardSectionId = (value: unknown): value is GalleryBoardSectionId =>
   GALLERY_BOARD_SECTION_IDS.includes(value as GalleryBoardSectionId);
 
-const getBoundedSize = (
+const getBoundedSize = <Fallback extends number | null>(
   value: unknown,
-  { fallback, max, min }: { fallback: number; max: number; min: number }
-): number =>
+  { fallback, max, min }: { fallback: Fallback; max: number; min: number }
+): number | Fallback =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
 
 /** A stale id would close a section with no way back. */

@@ -1,5 +1,7 @@
 import type { GenerationIssue } from '@features/generation/core/generationIssues';
 
+import { openSoloSection } from './shared/openSoloSection';
+
 /** How long a reveal waits for the Generate panel, just opened, to render what it was asked to show. */
 const REVEAL_WAIT_MS = 1500;
 
@@ -21,7 +23,9 @@ export const revealGenerateIssue = (issue: Pick<GenerationIssue, 'id' | 'target'
     const icon = note ? null : frame?.querySelector<HTMLElement>(`[data-issue-ids~="${CSS.escape(issue.id)}"]`);
     const section = frame?.querySelector<HTMLElement>(`[data-generate-section="${CSS.escape(issue.target.section)}"]`);
     // A section the reveal just opened may not show its notes yet; it stands in only once it is open.
-    const anchor = note ?? icon ?? (section?.dataset.state === 'closed' ? undefined : section);
+    const anchor = openSoloSection(section)
+      ? undefined
+      : (note ?? icon ?? (section?.dataset.state === 'closed' ? undefined : section));
 
     if (!anchor) {
       if (performance.now() < deadline) {
