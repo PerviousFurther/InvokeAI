@@ -12,8 +12,10 @@ import {
   addWanLoraLoaders,
   createId,
   getActiveCompatibleLoras,
+  renameNode,
   toGraphContract,
   toMetadataLora,
+  toModelIdentifier,
 } from '@features/generation/graph';
 import { getCompatibleDiffusersComponentSource } from '@features/generation/settings';
 
@@ -29,6 +31,7 @@ import type { SupportedVideoBase } from './videoPolicies';
 import { getLtx2StageCanvases, isLtx2TwoStage, MINIMAX_H3_FPS } from './dimensions';
 import { MINIMAX_H3_HYBRID_BLOCK_RANGE, resolveVideoMode } from './settings';
 import {
+  canDoubleVideoRate,
   getEffectiveVideoModel,
   getEffectiveVideoTiming,
   getVideoDimensions,
@@ -253,6 +256,12 @@ const addVideoMetadata = ({
         }
       : {}),
     ...(activeLoras.length ? { loras: activeLoras.map((lora) => toMetadataLora(lora, model)) } : {}),
+    ...(settings.postUpscaleModel
+      ? {
+          video_upscale_model: toModelIdentifier(settings.postUpscaleModel),
+          video_upscale_scale: settings.postUpscaleScale,
+        }
+      : {}),
     ...extras,
   });
 
@@ -260,6 +269,21 @@ const addVideoMetadata = ({
   addEdge(graph, graph.nodes.positive_prompt, 'value', metadata, 'positive_prompt');
   if (negativeWired) {
     addEdge(graph, graph.nodes.negative_prompt, 'value', metadata, 'negative_prompt');
+  }
+  if (settings.postUpscaleModel) {
+    // Queue selects the final clip by this id, including after an extension join.
+    const source = renameNode(graph, 'video_output', 'base_video');
+    source.is_intermediate = true;
+    const final = addNode(graph, {
+      id: 'video_output',
+      type: 'spandrel_video_upscale',
+      use_cache: false,
+      is_intermediate: false,
+      spandrel_model: toModelIdentifier(settings.postUpscaleModel),
+      scale: settings.postUpscaleScale,
+    });
+    addEdge(graph, source, 'video', final, 'video');
+    addEdge(graph, metadata, 'metadata', final, 'metadata');
   }
   for (const output of outputs) {
     addEdge(graph, metadata, 'metadata', output, 'metadata');
@@ -921,15 +945,24 @@ const buildLtx2VideoGraph = (settings: VideoSettings, model: MainModelConfig): B
 
   // `addSourceJoin` names the join `video_output`, so the intermediate decode must give that id up.
   const joining = mode === 'extend' && settings.sourceVideo !== null;
+  const temporal = settings.temporalUpsample && canDoubleVideoRate(mode, timing.fps);
   const output = addNode(graph, {
-    fps: timing.fps,
+    fps: temporal ? timing.fps * 2 : timing.fps,
     id: joining ? 'extension_clip' : 'video_output',
     is_intermediate: joining,
     type: 'ltx2_latents_to_video',
     use_cache: false,
   });
 
-  addEdge(graph, finalDenoise, 'video_latents', output, 'video_latents');
+  if (temporal) {
+    const interpolated = addNode(graph, { id: 'temporal_upsample', type: 'ltx2_temporal_latent_upsample' });
+    addEdge(graph, finalDenoise, 'video_latents', interpolated, 'video_latents');
+    addEdge(graph, modelLoader, 'temporal_latent_upsampler', interpolated, 'latent_upsampler');
+    addEdge(graph, modelLoader, 'vae', interpolated, 'vae');
+    addEdge(graph, interpolated, 'latents', output, 'video_latents');
+  } else {
+    addEdge(graph, finalDenoise, 'video_latents', output, 'video_latents');
+  }
   addEdge(graph, finalDenoise, 'audio_latents', output, 'audio_latents');
   if (audioConditioning) {
     // Mux the user's soundtrack as supplied, rather than a vocoder's copy of it.
@@ -992,6 +1025,7 @@ const buildLtx2VideoGraph = (settings: VideoSettings, model: MainModelConfig): B
       // Recorded rounded; the run takes the true rate off the extract node.
       fps: joined && settings.sourceVideo ? Math.round(settings.sourceVideo.fps) : timing.fps,
       ltx2_text_encoder_model: settings.ltx2TextEncoderModel,
+      ...(temporal ? { ltx2_temporal_upsample: true } : {}),
       ...(componentSource ? { ltx2_component_source: componentSource } : {}),
       ...(policy.ui.audioCfgVisible ? { ltx2_audio_cfg_scale: guidance.audio_cfg_scale } : {}),
       ...(policy.ui.stgVisible ? { ltx2_stg_scale: guidance.stg_scale } : {}),

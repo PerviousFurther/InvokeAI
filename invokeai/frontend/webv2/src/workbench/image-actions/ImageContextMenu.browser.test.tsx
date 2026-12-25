@@ -657,7 +657,7 @@ describe('ImageContextMenu mixed-media action visibility', () => {
     expect(document.body.textContent).not.toContain('widgets.preview.copyCurrentFrame');
     // Videos carry their own Recall Metadata submenu (parameter recall).
     expect(document.body.textContent).toContain('widgets.gallery.itemMenu.reuseFromVideo');
-    expect(document.body.textContent).not.toContain('widgets.gallery.itemActions.upscale.label');
+    expect(document.body.textContent).toContain('widgets.gallery.itemActions.upscale.label');
     expect(document.body.textContent).not.toContain('widgets.preview.selectForCompare');
     expect(document.body.textContent).not.toContain('widgets.gallery.itemMenu.addToCanvasAs');
     expect(document.body.textContent).not.toContain('widgets.canvas.import.newProjectFromImage');
@@ -845,6 +845,34 @@ describe('ImageContextMenu Upscale submenu', () => {
     galleryMock.metadata.mockReset();
   });
 
+  it('queues a video at 2× from the submenu using the selected 4× model', async () => {
+    const ultra = upscaler('ultra', 'Ultra', 4);
+    setModelsSnapshotForTests({ models: [ultra], status: 'loaded' });
+    const video = item('video', 'menu-upscale.mp4');
+    await renderItemMenu(createActions(vi.fn()), {
+      itemRefs: [{ kind: 'video', name: video.name }],
+      items: [video],
+      x: 20,
+      y: 20,
+    });
+    await hoverItem(getMenuItem('widgets.gallery.itemActions.upscale.label'));
+    await settleUntil(() => document.querySelector('[data-value="send-to-upscale"]') !== null, 'the Upscale submenu');
+    await hoverItem(getMenuItem('Ultra4×'));
+    await settleUntil(
+      () => document.querySelector('[data-value="upscale-model-only-ultra-2"]') !== null,
+      'the 2× option'
+    );
+    await interact(() => getMenuItem('2×').click());
+    await settleUntil(() => commandsMock.generation.submitModelOnlyUpscale.mock.calls.length > 0, 'video upscale');
+    expect(commandsMock.generation.submitModelOnlyUpscale).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: { video_name: video.name, width: video.width, height: video.height },
+        scale: 2,
+        upscaleModel: ultra,
+      })
+    );
+  });
+
   it('lists every installed upscaler by name, with its native scale where it is recorded', async () => {
     const menu = await openUpscaleSubMenu([
       upscaler('ultra', '4x-UltraSharp', 4),
@@ -872,7 +900,7 @@ describe('ImageContextMenu Upscale submenu', () => {
     expect(galleryMock.metadata).toHaveBeenCalledWith('source.png', expect.any(AbortSignal));
     expect(commandsMock.generation.submitModelOnlyUpscale).toHaveBeenCalledWith({
       backendSupportsCancellation: true,
-      image: { height: 512, image_name: 'source.png', width: 512 },
+      input: { height: 512, image_name: 'source.png', width: 512 },
       projectId: 'project-1',
       scale,
       sourceMetadata: { positive_prompt: 'a lighthouse' },

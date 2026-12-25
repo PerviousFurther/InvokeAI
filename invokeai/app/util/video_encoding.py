@@ -42,7 +42,9 @@ CRF = 18
 KEYFRAME_INTERVAL_SECONDS = 2.0
 
 
-def make_mp4_writer(path: Path | str, fps: float, audio_path: Path | str | None = None, audio_codec: str = "aac"):
+def make_mp4_writer(
+    path: Path | str, fps: float, audio_path: Path | str | None = None, audio_codec: str = "aac", *, crf: int = CRF
+):
     """Returns an imageio FFMPEG writer that preserves frame dimensions exactly.
 
     If ``audio_path`` is given, that file's audio is encoded with ``audio_codec``
@@ -53,7 +55,7 @@ def make_mp4_writer(path: Path | str, fps: float, audio_path: Path | str | None 
     for tiny clips, silently produces no output at all). The existence check
     here converts the common failure into an immediate, named error.
     """
-    kwargs = {}
+    kwargs: dict[str, str | list[str]] = {}
     if audio_path is not None:
         if not Path(audio_path).exists():
             raise FileNotFoundError(f"Audio file for muxing does not exist: {audio_path}")
@@ -61,6 +63,9 @@ def make_mp4_writer(path: Path | str, fps: float, audio_path: Path | str | None 
         kwargs["audio_codec"] = audio_codec
     # Soundtracks share the WAV-mux path's encoder options so either can be spliced onto the other.
     audio_options = AAC_ENCODER_OPTIONS if audio_path is not None and audio_codec == "aac" else []
+    # imageio-ffmpeg rounds its input -r to two decimals. Preserve fractional source rates.
+    if fps != round(fps, 2):
+        kwargs["input_params"] = ["-r", format(fps, ".12g")]
     keyframe_interval = max(1, round(fps * KEYFRAME_INTERVAL_SECONDS))
     return iio2.get_writer(
         str(path),
@@ -70,7 +75,7 @@ def make_mp4_writer(path: Path | str, fps: float, audio_path: Path | str | None 
         codec="libx264",
         macro_block_size=1,
         quality=None,
-        output_params=["-crf", str(CRF), "-g", str(keyframe_interval), *audio_options],
+        output_params=["-crf", str(crf), "-g", str(keyframe_interval), *audio_options],
         **kwargs,
     )
 

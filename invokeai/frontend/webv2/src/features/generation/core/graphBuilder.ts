@@ -5,9 +5,18 @@ import type {
   GenerationProjectSettings,
 } from '@features/generation/core/contracts';
 
-import type { GenerateLora, GenerateModelConfig, GenerateSettings, MainModelConfig } from './types';
+import type { SupportedGenerateBase } from './baseGenerationPolicies';
+import type { FamilyGraph, FamilyLatentSpace } from './familyGraph';
+import type {
+  ControlLayerGraphInput,
+  GenerateLora,
+  GenerateModelConfig,
+  GenerateSettings,
+  MainModelConfig,
+} from './types';
 
 import { coerceSchedulerForGraph } from './baseGenerationPolicies';
+import { createControlValidationSequence } from './canvas/controlValidation';
 import { isLoraCompatibleWithModel } from './settings';
 
 const now = (): string => new Date().toISOString();
@@ -365,3 +374,211 @@ export const toGraphContract = (backendGraph: BackendGraphContract, label: strin
   updatedAt: now(),
   version: 1 as const,
 });
+
+const LLLITE_COLLECTOR_NODE_ID = 'control_lllite_collector';
+
+export interface ControlAdapterGraphOptions {
+  /** The main model base — selects the adapter nodes and support. */
+  base: SupportedGenerateBase;
+  /** The family's base denoise, which every control adapter feeds. */
+  denoise: BackendInvocationContract;
+  /**
+   * The main model variant (a FLUX `dev_fill` blocks Control LoRA; a Qwen-Image `edit` blocks its control; FLUX.2's
+   * control needs `dev`).
+   */
+  modelVariant?: string;
+  /** The valid, resolved control layers to graft (in document order). */
+  layers: readonly ControlLayerGraphInput[];
+  conditionFunUnion?: (node: BackendInvocationContract, layer: ControlLayerGraphInput) => void;
+  /** The family's latent space and denoise size; a Krea-2 Control LoRA encodes its control image with them. */
+  latents: FamilyLatentSpace | null;
+  denoiseSize: FamilyGraph['denoiseSize'];
+}
+
+/**
+ * The Fun-ControlNet-Union nodes (`qwen_image_control`, `flux2_control`): the control image, plus the region being
+ * regenerated when the canvas inpaints or outpaints (not for an InstantX Qwen-Image union, which conditions on the
+ * control image alone), wired straight to the denoise's single `control` field. Validation admits one per generation,
+ * so there is no collector.
+ */
+const addFunUnionControl = (
+  graph: BackendGraphContract,
+  denoise: BackendInvocationContract,
+  layer: ControlLayerGraphInput,
+  type: 'qwen_image_control' | 'flux2_control',
+  conditionFunUnion: ControlAdapterGraphOptions['conditionFunUnion']
+): void => {
+  const node = addNode(graph, {
+    begin_step_percent: layer.beginEndStepPct[0],
+    control_context_scale: layer.weight,
+    control_model: layer.model,
+    end_step_percent: layer.beginEndStepPct[1],
+    id: `${type}_${layer.id}`,
+    image: { image_name: layer.imageName },
+    type,
+  });
+  if (layer.modelControlArchitecture !== 'instantx_union') {
+    conditionFunUnion?.(node, layer);
+  }
+  addEdge(graph, node, 'control', denoise, 'control');
+};
+
+/**
+ * Krea-2's Control LoRA conditions on the control image's latents, encoded with the graph's VAE at exactly the denoise
+ * size (the denoise refuses any other), so the encode resizes the image to it.
+ */
+const addKrea2ControlLora = (
+  graph: BackendGraphContract,
+  denoise: BackendInvocationContract,
+  layer: ControlLayerGraphInput,
+  latents: FamilyLatentSpace | null,
+  size: FamilyGraph['denoiseSize']
+): void => {
+  // `krea2_denoise` turns a weight-0 Control LoRA off, so its encode would be wasted work.
+  if (layer.weight === 0) {
+    return;
+  }
+  if (!latents) {
+    throw new Error('A Krea-2 Control LoRA needs the graph VAE to encode its control image.');
+  }
+  const encode = addNode(graph, {
+    height: size.height,
+    id: `control_lora_i2l_${layer.id}`,
+    image: { image_name: layer.imageName },
+    type: latents.encodeType,
+    width: size.width,
+  });
+  addEdge(graph, latents.vae.node, latents.vae.field, encode, 'vae');
+  const node = addNode(graph, {
+    id: `control_lora_${layer.id}`,
+    lora: layer.model,
+    type: 'krea2_control_lora',
+    weight: layer.weight,
+  });
+  addEdge(graph, encode, 'latents', node, 'control_latents');
+  addEdge(graph, node, 'control_lora', denoise, 'control_lora');
+};
+
+/**
+ * The one collector every Anima ControlNet-LLLite adapter joins. `anima_denoise.control_lllite` takes one field or a
+ * list, and the denoiser applies each model once, so control layers and the canvas inpaint adapter share it.
+ */
+export const getOrAddLliteCollector = (
+  graph: BackendGraphContract,
+  denoise: BackendInvocationContract
+): BackendInvocationContract => {
+  const existing = graph.nodes[LLLITE_COLLECTOR_NODE_ID];
+  if (existing) {
+    return existing;
+  }
+  const collector = addNode(graph, { id: LLLITE_COLLECTOR_NODE_ID, type: 'collect' });
+  addEdge(graph, collector, 'collection', denoise, 'control_lllite');
+  return collector;
+};
+
+const controlNetNodeType = (base: string): string => (base === 'flux' ? 'flux_controlnet' : 'controlnet');
+
+/** Validate defensively through the shared policy before graph wiring. */
+export const addControlAdapters = (graph: BackendGraphContract, options: ControlAdapterGraphOptions): void => {
+  const { base, denoise, denoiseSize, conditionFunUnion, latents, layers, modelVariant } = options;
+
+  let controlNetCollector: BackendInvocationContract | null = null;
+  let t2iAdapterCollector: BackendInvocationContract | null = null;
+  const validate = createControlValidationSequence({ base, variant: modelVariant });
+
+  const ensureControlNetCollector = (): BackendInvocationContract => {
+    if (!controlNetCollector) {
+      controlNetCollector = addNode(graph, { id: 'control_net_collector', type: 'collect' });
+      addEdge(graph, controlNetCollector, 'collection', denoise, 'control');
+    }
+    return controlNetCollector;
+  };
+
+  const ensureT2iAdapterCollector = (): BackendInvocationContract => {
+    if (!t2iAdapterCollector) {
+      t2iAdapterCollector = addNode(graph, { id: 't2i_adapter_collector', type: 'collect' });
+      addEdge(graph, t2iAdapterCollector, 'collection', denoise, 't2i_adapter');
+    }
+    return t2iAdapterCollector;
+  };
+
+  for (const layer of layers) {
+    const reason = validate({
+      adapterModel: { ...layer.model, cond_in_channels: layer.modelCondInChannels },
+      beginEndStepPct: layer.beginEndStepPct,
+      kind: layer.kind,
+      weight: layer.weight,
+    });
+    if (reason) {
+      throw new Error(`Invalid control layer: ${reason}`);
+    }
+
+    if (layer.kind === 'controlnet') {
+      const node = addNode(graph, {
+        begin_step_percent: layer.beginEndStepPct[0],
+        control_model: layer.model,
+        control_weight: layer.weight,
+        end_step_percent: layer.beginEndStepPct[1],
+        id: `control_net_${layer.id}`,
+        image: { image_name: layer.imageName },
+        resize_mode: 'just_resize',
+        type: controlNetNodeType(base),
+        // FLUX ControlNet has no control_mode; SD-family carries it. A FLUX union model takes its InstantX mode.
+        ...(base === 'flux'
+          ? typeof layer.instantxControlMode === 'number'
+            ? { instantx_control_mode: layer.instantxControlMode }
+            : {}
+          : { control_mode: layer.controlMode ?? 'balanced' }),
+      });
+      addEdge(graph, node, 'control', ensureControlNetCollector(), 'item');
+    } else if (layer.kind === 't2i_adapter') {
+      const node = addNode(graph, {
+        begin_step_percent: layer.beginEndStepPct[0],
+        end_step_percent: layer.beginEndStepPct[1],
+        id: `t2i_adapter_${layer.id}`,
+        image: { image_name: layer.imageName },
+        resize_mode: 'just_resize',
+        t2i_adapter_model: layer.model,
+        type: 't2i_adapter',
+        weight: layer.weight,
+      });
+      addEdge(graph, node, 't2i_adapter', ensureT2iAdapterCollector(), 'item');
+    } else if (layer.kind === 'control_lora' && base === 'krea-2') {
+      addKrea2ControlLora(graph, denoise, layer, latents, denoiseSize);
+    } else if (layer.kind === 'control_lora') {
+      const node = addNode(graph, {
+        id: `control_lora_${layer.id}`,
+        image: { image_name: layer.imageName },
+        lora: layer.model,
+        type: 'flux_control_lora_loader',
+        weight: layer.weight,
+      });
+      addEdge(graph, node, 'control_lora', denoise, 'control_lora');
+    } else if (layer.kind === 'anima_lllite') {
+      // No mask: a control layer supplies a control image, and validation admits only 3-channel adapters.
+      const node = addNode(graph, {
+        begin_step_percent: layer.beginEndStepPct[0],
+        control_model: layer.model,
+        end_step_percent: layer.beginEndStepPct[1],
+        id: `anima_lllite_${layer.id}`,
+        image: { image_name: layer.imageName },
+        type: 'anima_lllite',
+        weight: layer.weight,
+      });
+      addEdge(graph, node, 'control', getOrAddLliteCollector(graph, denoise), 'item');
+    } else if (layer.kind === 'qwen_image_control' || layer.kind === 'flux2_control') {
+      addFunUnionControl(graph, denoise, layer, layer.kind, conditionFunUnion);
+    } else {
+      const node = addNode(graph, {
+        begin_step_percent: layer.beginEndStepPct[0],
+        control_context_scale: layer.weight,
+        control_model: layer.model,
+        end_step_percent: layer.beginEndStepPct[1],
+        id: `z_image_control_${layer.id}`,
+        image: { image_name: layer.imageName },
+        type: 'z_image_control',
+      });
+      addEdge(graph, node, 'control', denoise, 'control');
+    }
+  }
+};

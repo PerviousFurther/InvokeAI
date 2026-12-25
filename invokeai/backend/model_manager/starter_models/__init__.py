@@ -35,6 +35,7 @@ from invokeai.backend.model_manager.starter_models.common import (
     animesharp_v4_rcan,
     clip_l_encoder,
     dfn2b_clip_vit_l_image_encoder,
+    esrgan_srx4,
     flux2_dev_comfy_mistral_bf16,
     flux2_dev_comfy_mistral_fp4,
     flux2_dev_comfy_mistral_fp8,
@@ -67,6 +68,8 @@ from invokeai.backend.model_manager.starter_models.common import (
     qwen_vl_encoder_fp8,
     qwen_vl_encoder_gguf_q4_k_m,
     qwen_vl_encoder_nvfp4,
+    realesrgan_anime_x4,
+    realesrgan_video_x4,
     realesrgan_x2,
     realesrgan_x4,
     siglip,
@@ -397,7 +400,7 @@ from invokeai.backend.model_manager.starter_models.z_image import (
     z_image_turbo_quantized,
     z_image_turbo_sdnq,
 )
-from invokeai.backend.model_manager.taxonomy import BaseModelType
+from invokeai.backend.model_manager.taxonomy import BaseModelType, ModelType
 
 # List of starter models, displayed on the frontend.
 # The order/sort of this list is not changed by the frontend - set it how you want it here.
@@ -484,6 +487,9 @@ STARTER_MODELS: list[StarterModel] = [
     t2i_sketch_sdxl,
     realesrgan_x4,
     animesharp_v4_rcan,
+    esrgan_srx4,
+    realesrgan_anime_x4,
+    realesrgan_video_x4,
     realesrgan_x2,
     swinir,
     t5_base_encoder,
@@ -799,6 +805,7 @@ flux_bundle: list[StarterModel] = [
     flux_fill,
     flux_kontext_quantized,
     flux_krea_quantized,
+    realesrgan_x2,
 ]
 
 zimage_bundle: list[StarterModel] = [
@@ -807,6 +814,7 @@ zimage_bundle: list[StarterModel] = [
     z_image_controlnet_union,
     z_image_controlnet_tile,
     flux_vae,
+    realesrgan_x2,
 ]
 
 # Klein 4B only (~11 GB): it is Apache 2.0 and ungated, so one click needs no Hugging Face token and installs
@@ -882,6 +890,7 @@ wan_bundle: list[StarterModel] = [
     wan_22_i2v_a14b_low_gguf_q4_k_m,
     wan_22_i2v_lightning_high,
     wan_22_i2v_lightning_low,
+    realesrgan_x2,
 ]
 
 # nf4 is the recommended 24GB CUDA path; the fp8 build is offered separately for non-CUDA / more VRAM.
@@ -901,6 +910,7 @@ minimax_h3_bundle: list[StarterModel] = [
     minimax_h3_turbo_lora,
     minimax_h3_lightx2v_turbo_lora,
     minimax_h3_lightx2v_ref2v_turbo_lora,
+    realesrgan_x2,
 ]
 
 # Base only: each pipeline bundles its own copy of the ~17GB encoder, so the bundle does not download it twice.
@@ -913,9 +923,13 @@ ltx2_bundle: list[StarterModel] = [
     ltx2_5_text_encoder_int8,
     ltx2_5_dev_transformer_int8,
     ltx2_5_distilled_transformer_int8,
+    realesrgan_x2,
 ]
 
 STARTER_BUNDLES: dict[str, StarterModelBundle] = {
+    "upscalers": StarterModelBundle(
+        name="Upscalers", models=[model for model in STARTER_MODELS if model.type is ModelType.SpandrelImageToImage]
+    ),
     BaseModelType.StableDiffusion1: StarterModelBundle(name="SD 1.5", models=sd1_bundle),
     BaseModelType.StableDiffusionXL: StarterModelBundle(name="SDXL", models=sdxl_bundle),
     BaseModelType.Flux: StarterModelBundle(name="FLUX.1", models=flux_bundle),

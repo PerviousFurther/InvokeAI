@@ -7,6 +7,8 @@ import type { PreviewDensity } from './previewDensity';
 export const getFittedFrameCss = (width: number, height: number): SystemStyleObject => ({
   // The cue gallery thumbnails give when a touch hold arms their drag; only a draggable frame is ever armed.
   '&[data-drag-armed=true]': { filter: 'saturate(0)' },
+  // Pending originals keep their accessible name and frame geometry without painting the browser's broken-image icon.
+  '& img:not([src])': { opacity: 0 },
   aspectRatio: `${width} / ${height}`,
   height: 'auto',
   maxHeight: '100%',

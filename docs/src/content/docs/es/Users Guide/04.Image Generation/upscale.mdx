@@ -37,6 +37,14 @@ Abre el panel desde la región izquierda, donde está detrás de Generate en los
 
 Cuando no hay instalado ningún modelo de un tipo que el panel necesita (un escalador de Spandrel, un modelo principal compatible o el ControlNet Tile o Union que requiere un modelo), su selector lo indica y ofrece **Install a model**, que abre Add Models en el Model Manager filtrado por ese tipo. A los usuarios que no pueden gestionar modelos se les pide que contacten con un administrador.
 
+## Ampliar vídeos
+
+En **Model Manager → Add Models**, filtra los modelos iniciales por **Upscalers**. Instala un modelo Spandrel con una escala nativa de al menos 2×. Prueba RealESRGAN para vídeos en general o realesr-animevideov3 para animaciones.
+
+Envía un vídeo de la galería a **Upscale** o arrástralo al panel. Elige un modelo y una escala y ejecuta la tarea con la galería como destino. Los vídeos usan **Model only**. Invoke procesa un fotograma a la vez, redondea las dimensiones a números pares de píxeles y guarda un MP4 H.264 con la frecuencia de fotogramas y el audio originales. Los fotogramas grandes pueden superar el límite de píxeles incluso con una escala pequeña porque el modelo primero genera su tamaño nativo.
+
+Para un clip nuevo, activa **Upscale after generation** en el panel de vídeo. Para suavizar el movimiento con LTX-2.5, **Double output frame rate** inserta fotogramas antes de decodificar y requiere el ampliador temporal en la carpeta de componentes. Funciona con frecuencias de entrada de hasta 60 FPS, salvo en los modos Extend y Video to Audio. Puedes combinar las dos opciones.
+
 ## Refine o Model only
 
 El interruptor **Mode** en la parte superior del panel elige cómo se escala la imagen.

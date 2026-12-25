@@ -1,20 +1,19 @@
 import { chakra, HStack, Icon, Menu, Portal, Text } from '@chakra-ui/react';
 import { APP_VERSION, DOCS_URL } from '@platform/runtime/appMetadata';
+import { apiFetchJson } from '@platform/transport/http';
 import { Button, IconButton } from '@platform/ui/Button';
 import { MenuContent } from '@platform/ui/Menu';
 import { Tooltip, useTooltipTriggerIds } from '@platform/ui/Tooltip';
 import { DiscordIcon, GithubIcon } from '@platform/ui/VendoredIcon';
-import { useQueryClient } from '@tanstack/react-query';
-import { BookOpenTextIcon, ChevronRightIcon, ClapperboardIcon, CircleQuestionMarkIcon } from 'lucide-react';
-import { useCallback, useState, type ComponentType, type ElementType } from 'react';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookOpenTextIcon, HeartIcon, ChevronRightIcon, ClapperboardIcon, CircleQuestionMarkIcon } from 'lucide-react';
+import { useCallback, type ElementType } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const MENU_POSITIONING = { placement: 'right-end' } as const;
 /** fg.muted: fg.subtle falls below 4.5:1 on the menu surface at this size. */
 const GROUP_LABEL_PROPS = { color: 'fg.muted', fontSize: 'xs', textTransform: 'uppercase' } as const;
 const TRIGGER_JUSTIFY = { justifyContent: 'space-between' } as const;
-// Loaded on trigger hover or focus, so neither the chunk nor its request is part of route startup.
-const loadDonationMenuItem = () => import('@workbench/shell/DonationMenuItem');
 
 interface HelpLink {
   href: string;
@@ -71,30 +70,10 @@ const HelpMenuLink = ({ href, icon, labelKey, value }: HelpLink) => {
 export const HelpMenu = ({ compact = false }: { compact?: boolean }) => {
   const { t } = useTranslation();
   const ids = useTooltipTriggerIds();
-  const queryClient = useQueryClient();
-  // Rendered only once loaded: a lazy() boundary would suspend on open and React delays its reveal, shifting rows.
-  const [DonationMenuItem, setDonationMenuItem] = useState<ComponentType | null>(null);
-  const preloadDonationMenuItem = useCallback(() => {
-    void loadDonationMenuItem().then(
-      (module) => {
-        setDonationMenuItem(() => module.DonationMenuItem);
-        return module.prefetchDonationMenuItem(queryClient);
-      },
-      () => undefined
-    );
-  }, [queryClient]);
-  // Assistive technology can activate the trigger with a bare click, without hovering or focusing it first.
-  const handleOpenChange = useCallback(
-    ({ open }: { open: boolean }) => {
-      if (open) {
-        preloadDonationMenuItem();
-      }
-    },
-    [preloadDonationMenuItem]
-  );
+  const preloadDonationMenuItem = usePrefetchDonationMenuItem();
 
   return (
-    <Menu.Root ids={ids} lazyMount positioning={MENU_POSITIONING} onOpenChange={handleOpenChange}>
+    <Menu.Root ids={ids} lazyMount positioning={MENU_POSITIONING}>
       {compact ? (
         <Tooltip content={t('launchpad.help.label')} ids={ids} placement="right">
           <Menu.Trigger asChild>
@@ -144,7 +123,7 @@ export const HelpMenu = ({ compact = false }: { compact?: boolean }) => {
               {COMMUNITY.map((link) => (
                 <HelpMenuLink key={link.value} {...link} />
               ))}
-              {DonationMenuItem ? <DonationMenuItem /> : null}
+              <DonationMenuItem />
             </Menu.ItemGroup>
             <Menu.Separator />
             <HStack justify="space-between" px="3" py="1.5">
@@ -159,5 +138,49 @@ export const HelpMenu = ({ compact = false }: { compact?: boolean }) => {
         </Menu.Positioner>
       </Portal>
     </Menu.Root>
+  );
+};
+
+interface FrontendConfig {
+  show_donation_link: boolean;
+}
+
+const frontendConfigQueryOptions = queryOptions({
+  queryKey: ['frontend-config'],
+  queryFn: ({ signal }) => apiFetchJson<FrontendConfig>('/api/v1/app/frontend_config', { signal }),
+  staleTime: Infinity,
+});
+
+/** Called on trigger hover and focus so the setting resolves before the menu opens; also retries failures. */
+export const usePrefetchDonationMenuItem = () => {
+  const queryClient = useQueryClient();
+  return useCallback(() => void queryClient.prefetchQuery(frontendConfigQueryOptions), [queryClient]);
+};
+
+interface DonationMenuItemProps {
+  /** Leads with its own separator where the link forms a group of one, so a hidden link leaves no separator behind. */
+  separated?: boolean;
+}
+
+/** Both menus share the server's visibility policy and the same external destination. */
+export const DonationMenuItem = ({ separated = false }: DonationMenuItemProps) => {
+  const { t } = useTranslation();
+  const { data } = useQuery(frontendConfigQueryOptions);
+
+  // Keep the optional link hidden until the deployment's preference is known, including on request failure.
+  if (!data?.show_donation_link) {
+    return null;
+  }
+
+  return (
+    <>
+      {separated ? <Menu.Separator /> : null}
+      <Menu.Item asChild value="donate">
+        <chakra.a href="https://github.com/sponsors/invoke-ai" rel="noreferrer" target="_blank">
+          <Icon as={HeartIcon} boxSize="3.5" />
+          <Menu.ItemText>{t('common.donateToInvokeAI')}</Menu.ItemText>
+        </chakra.a>
+      </Menu.Item>
+    </>
   );
 };

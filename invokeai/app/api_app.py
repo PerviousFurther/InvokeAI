@@ -60,7 +60,6 @@ from invokeai.app.services.config.config_default import get_config
 from invokeai.app.services.shared.database.errors import TransientDatabaseError
 from invokeai.app.util.custom_openapi import get_openapi_func
 from invokeai.backend.util.logging import InvokeAILogger
-from invokeai.frontend.cli.arg_parser import InvokeAIArgs
 
 app_config = get_config()
 logger = InvokeAILogger.get_logger(config=app_config)
@@ -329,8 +328,7 @@ def configure_gzip(app: FastAPI, compresslevel: int) -> None:
     Measured on the flat name list of a 200k-image library (8.48 MB of JSON): level 1 takes
     16.4ms and returns 6.1% of the input, level 9 takes 90.2ms and returns 5.7%. Level 9 costs
     5.5x the compression time for 0.4 percentage points of bandwidth, which is a poor deal for a
-    locally-served app. The default stays at 9 so behavior is unchanged for existing installs;
-    users who feel the stall on a large library can lower it.
+    locally-served app. The default is level 1.
 
     A `compresslevel` of 0 means "no compression". The middleware is then left out entirely
     rather than installed at level 0, so responses skip the responder altogether instead of
@@ -867,6 +865,6 @@ if app_config.unsafe_disable_picklescan:
     )
 
 try:
-    mount_frontend(app, web_root_path, legacy=getattr(InvokeAIArgs.args, "web_legacy", False))
+    mount_frontend(app, web_root_path)
 except RuntimeError as error:
     logger.warning(f"No UI found, skipping UI mount: {error}")

@@ -31,7 +31,7 @@ import {
   toGalleryItemRef,
 } from '@features/gallery/contracts';
 import { galleryBoardsOptions, getGalleryListingBoardsQuery } from '@features/gallery/queries';
-import { useGalleryImageRecovery, useHostGalleryBoards } from '@features/gallery/react';
+import { GalleryImageCopyHotkey, useGalleryImageRecovery, useHostGalleryBoards } from '@features/gallery/react';
 import { createGenerateFormValuesSelector } from '@features/generation/react';
 import {
   consumeQueueItemSwapProgressImage,
@@ -695,6 +695,15 @@ export const PreviewWidgetView = ({ region, runtime }: WidgetViewProps) => {
               ? t('widgets.preview.startingAnnouncement')
               : ''}
         </Text>
+        {!shouldFollowLive && !isComparing && selectedItem?.kind === 'image' ? (
+          <GalleryImageCopyHotkey
+            key={`copy:${projectId}:${i18n.language}`}
+            actions={imageActions}
+            id="viewer.copyImage"
+            item={selectedItem}
+            runtime={runtime}
+          />
+        ) : null}
         {isComparing || isCompareArmed ? (
           <PreviewExitCompareHotkey key={`${projectId}:${i18n.language}`} runtime={runtime} onExit={exitCompare} />
         ) : null}

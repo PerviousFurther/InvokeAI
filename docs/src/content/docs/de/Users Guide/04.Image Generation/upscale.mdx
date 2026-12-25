@@ -37,6 +37,14 @@ Das Panel **Upscale** vergrößert ein Bild. Zuerst vergrößert es ein Upscaler
 
 Ist kein Modell einer Art installiert, die das Panel benötigt (ein Spandrel-Upscaler, ein unterstütztes Hauptmodell oder das Tile- oder Union-ControlNet, das ein Modell erfordert), weist die jeweilige Auswahl darauf hin und bietet **Install a model** an, was Add Models im Model Manager öffnet, gefiltert auf diese Art. Benutzer, die keine Modelle verwalten dürfen, werden stattdessen gebeten, sich an einen Administrator zu wenden.
 
+## Videos hochskalieren
+
+Filtere in **Model Manager → Add Models** die Startermodelle nach **Upscalers**. Installiere ein Spandrel-Modell mit mindestens 2× nativer Skalierung. Probiere RealESRGAN für allgemeines Videomaterial oder realesr-animevideov3 für Animationen aus.
+
+Sende ein Video aus der Galerie an **Upscale** oder ziehe es in das Panel. Wähle Modell und Skalierung und starte den Vorgang mit der Galerie als Ziel. Videos verwenden **Model only**. Invoke verarbeitet jedes Bild einzeln, rundet die Maße auf gerade Pixelzahlen und speichert eine H.264-MP4-Datei mit der ursprünglichen Bildrate und Tonspur. Auch bei geringer Zielskalierung können große Bilder das Pixellimit überschreiten, da das Modell zuerst seine native Größe erzeugt.
+
+Aktiviere für neue Clips **Upscale after generation** im Video-Panel. Für flüssigere Bewegungen mit LTX-2.5 fügt **Double output frame rate** vor dem Dekodieren Zwischenbilder ein. Dafür benötigst du den zeitlichen Upscaler im Komponentenordner. Die Option funktioniert bis zu einer Eingangsbildrate von 60 FPS, außer in den Modi Extend und Video to Audio. Beide Optionen lassen sich kombinieren.
+
 ## Refine oder Model only
 
 Der Schalter **Mode** oben im Panel legt fest, wie das Bild hochskaliert wird.

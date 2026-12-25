@@ -197,6 +197,7 @@ import {
   syncUpscaleWidgetValuesWithModels,
   type SpandrelModelConfig,
   type UpscaleWidgetValues,
+  type UpscaleVideoInput,
 } from '@features/upscale';
 import {
   clearDeletedVideoMedia,
@@ -451,7 +452,7 @@ type WorkbenchReducerAction =
       type: 'submitModelOnlyUpscale';
       runtime: Pick<InvocationRuntimeInputs, 'boardDestinationIds'>;
       projectId: string;
-      image: ImageWithDims;
+      input: ImageWithDims | UpscaleVideoInput;
       upscaleModel: SpandrelModelConfig;
       /** `'native'` runs the upscaler once, unsized. */
       scale: number | 'native';
@@ -3238,6 +3239,7 @@ const compileInvocationSnapshot = (
     const currentValues = resolveUpscaleSubmissionValues(syncedValues, {
       promptDraft: getPromptDraftFromValues(getProjectWidgetValues(project, 'generate')),
       sourceImageName: upscaleSourceMetadata?.imageName,
+      sourceVideoName: upscaleSourceMetadata?.videoName,
     });
 
     if (!currentValues || getUpscaleValidationReasons(currentValues, models).length > 0) {
@@ -3545,6 +3547,9 @@ const removeGalleryItemsFromAllProjects = (
     const withoutUpscaleInput = updateProjectWidgetValues(withoutGalleryItems, 'upscale', (rawValues) => {
       const values = normalizeUpscaleWidgetValues(rawValues);
 
+      if (values?.inputVideo && removedVideoNames.has(values.inputVideo.video_name)) {
+        return { ...rawValues, inputVideo: null };
+      }
       if (!values?.inputImage || !removedImageNames.has(values.inputImage.image_name)) {
         return rawValues;
       }
@@ -4073,9 +4078,10 @@ const enqueueCompiledSnapshot = (
   const generatePresentationSettings = normalizeGenerateSettings(widgetStates.generate?.values);
   const videoPresentationDimensions =
     route.sourceId === 'video' && videoSettings?.model ? getVideoDimensions(videoSettings.model, videoSettings) : null;
+  const upscaleInput = upscaleSettings?.inputImage ?? upscaleSettings?.inputVideo;
   const presentationDimensions =
-    route.sourceId === 'upscale' && upscaleSettings?.inputImage
-      ? getUpscaleOutputDimensions(upscaleSettings.inputImage, upscaleSettings)
+    upscaleSettings && upscaleInput
+      ? getUpscaleOutputDimensions(upscaleInput, upscaleSettings)
       : videoPresentationDimensions
         ? videoPresentationDimensions
         : {
@@ -4220,7 +4226,7 @@ const enqueueCompiledSnapshot = (
 const hasUpscaleInputChanged = (project: Project, metadata: UpscaleSourceMetadata | undefined): boolean => {
   const values = normalizeUpscaleWidgetValues(getWidgetValues(project, 'upscale'));
 
-  return values !== null && !isUpscaleSourceMetadataCurrent(values, metadata?.imageName);
+  return values !== null && !isUpscaleSourceMetadataCurrent(values, metadata?.imageName, metadata?.videoName);
 };
 
 const submitModelOnlyUpscale = (
@@ -4229,7 +4235,7 @@ const submitModelOnlyUpscale = (
   {
     backendSupportsCancellation,
     runtime,
-    image,
+    input,
     scale,
     sourceMetadata,
     upscaleModel,
@@ -4238,7 +4244,7 @@ const submitModelOnlyUpscale = (
   const route: InvocationRoute = { ...project.invocation, destination: 'gallery', sourceId: 'upscale' };
   const compiled = compileModelOnlyUpscaleGraph({
     destination: route.destination,
-    image,
+    ...('video_name' in input ? { video: input } : { image: input }),
     scale,
     sourceMetadata,
     upscaleModel,
@@ -4246,7 +4252,8 @@ const submitModelOnlyUpscale = (
   const widgetStates = getWidgetStatesSnapshot(project.widgetInstances);
   const values: UpscaleWidgetValues = {
     ...createDefaultUpscaleWidgetValues(),
-    inputImage: image,
+    inputImage: 'image_name' in input ? input : null,
+    inputVideo: 'video_name' in input ? input : null,
     mode: 'model-only',
     scale: scale === 'native' ? (getSpandrelNativeScale(upscaleModel) ?? 1) : scale,
     seedMode: 'fixed',
@@ -5501,7 +5508,7 @@ const reduceWorkbenchAction = (
             category: 'enqueue',
             kind: 'error',
             projectId: target.id,
-            title: 'The input image changed while the upscale was being prepared, so nothing was queued. Invoke again.',
+            title: 'The input media changed while the upscale was being prepared, so nothing was queued. Invoke again.',
             titleKey: 'widgets.upscale.inputChanged',
           })
         );

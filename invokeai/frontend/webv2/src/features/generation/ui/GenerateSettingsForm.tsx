@@ -1,13 +1,20 @@
 import type { GenerationModelCatalogItem as ModelConfig } from '@features/generation/contracts';
 import type { GenerationIssue, GenerationIssueFix } from '@features/generation/core/generationIssues';
 import type { GenerateModelConfig, GenerateSettings, LoraModelConfig } from '@features/generation/core/types';
+import type { ComponentProps } from 'react';
 
-import { Stack } from '@chakra-ui/react';
+import { Stack, Skeleton } from '@chakra-ui/react';
 import { getGenerateInvocationIssues } from '@features/generation/core/baseGenerationPolicies';
+import {
+  getSuggestedControlKind,
+  isControlKindSupportedForBase,
+} from '@features/generation/core/canvas/controlValidation';
+import { isDetailerModel } from '@features/generation/core/detailerSupport';
 import { getGenerationIssueFixPatch } from '@features/generation/core/generationIssues';
 import { createExternalStoreCore } from '@platform/state/externalStoreCore';
 import { useExternalStoreSelector } from '@platform/state/selectors';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { GenerateAdvancedFields } from './GenerateAdvancedFields';
 import { GenerateCanvasSections } from './GenerateCanvasSections';
@@ -31,10 +38,67 @@ import { GenerateRefinerSection } from './GenerateRefinerSection';
 import { GenerateRenderSection } from './GenerateRenderSection';
 import { useGenerationUi } from './GenerationUiContext';
 import { GeneratePromptFields } from './promptFields';
+import { GenerateCollapsibleSection } from './shared/GenerateCollapsibleSection';
 import { areGenerationIssuesEqual, GenerateIssuesProvider } from './shared/GenerateIssues';
 
+const GenerateExtras = lazy(() => import('./GenerateExtras'));
+const EXTRAS_FALLBACK = <Skeleton h="9" />;
 const GENERATE_INPUT_DEBOUNCE_MS = 250;
 const NO_ISSUES: readonly GenerationIssue[] = [];
+
+const GenerateExtraSection = ({
+  projectId,
+  ...props
+}: ComponentProps<typeof GenerateExtras> & { projectId: string }) => {
+  const { draft, model, section } = props;
+  const { t } = useTranslation();
+  const isControls = section === 'controls';
+  const { controls, passes, transparent } = useExternalStoreSelector(
+    draft.subscribe,
+    draft.getSnapshot,
+    (settings) => ({
+      controls: isControls ? settings.controls : undefined,
+      passes: isControls ? undefined : settings.adetailer,
+      transparent: !isControls && model.base === 'sdxl' && settings.layerDiffusionEnabled === true,
+    })
+  );
+  const total = controls?.length ?? passes?.length ?? 0;
+  const active = controls
+    ? controls.filter(
+        (control) =>
+          control.isEnabled &&
+          control.model.base === model.base &&
+          isControlKindSupportedForBase(model.base, control.kind)
+      ).length
+    : (passes?.filter((pass) => pass.isEnabled).length ?? 0);
+  const summary = useMemo(() => {
+    if (transparent) {
+      return ['RGBA'];
+    }
+    if (!total) {
+      return undefined;
+    }
+    return [
+      active === total
+        ? t('widgets.generate.activeCount', { count: active })
+        : t('widgets.generate.activeOfTotal', { active, total }),
+    ];
+  }, [active, t, total, transparent]);
+
+  return (
+    <GenerateCollapsibleSection
+      label={isControls ? 'ControlNet' : model.base === 'sdxl' ? 'ADetailer · Layer Diffusion' : 'ADetailer'}
+      sectionId={isControls ? 'generateControls' : 'generateDetail'}
+      lazyMount
+      isChanged={active > 0 || transparent}
+      summary={summary}
+    >
+      <Suspense fallback={EXTRAS_FALLBACK}>
+        <GenerateExtras key={projectId} {...props} />
+      </Suspense>
+    </GenerateCollapsibleSection>
+  );
+};
 
 interface GenerateSettingsFormProps {
   isLoadingModels: boolean;
@@ -336,6 +400,25 @@ export const GenerateSettingsForm = ({
           onConceptCommit={commitDebouncedDraftUpdate}
           onReferenceCommit={commit}
         />
+
+        {!isCanvasSource && selectedModel && getSuggestedControlKind(selectedModel.base) && (
+          <GenerateExtraSection
+            projectId={projectId}
+            draft={draft}
+            model={selectedModel}
+            section="controls"
+            onCommit={commit}
+          />
+        )}
+        {selectedModel && isDetailerModel(selectedModel) && (
+          <GenerateExtraSection
+            projectId={projectId}
+            draft={draft}
+            model={selectedModel}
+            section="detail"
+            onCommit={commit}
+          />
+        )}
 
         <GenerateProviderOptionsSection draft={draft} selectedModel={selectedModel} onCommit={commit} />
 

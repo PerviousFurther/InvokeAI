@@ -3,7 +3,7 @@ import i18n from 'i18next';
 import Backend from 'i18next-http-backend';
 import { initReactI18next } from 'react-i18next';
 
-import { getEffectiveWorkbenchLanguage, normalizeWorkbenchLanguage } from './languages';
+import { getEffectiveWorkbenchLanguage, normalizeWorkbenchLanguage, WORKBENCH_LANGUAGES } from './languages';
 
 void i18n
   .use(Backend)
@@ -20,6 +20,7 @@ void i18n
     },
     lng: getEffectiveWorkbenchLanguage(normalizeWorkbenchLanguage(globalThis.document?.documentElement.lang) ?? 'en'),
     debug: false,
+    supportedLngs: WORKBENCH_LANGUAGES,
     fallbackLng: 'en',
     fallbackNS: 'translation',
     ns: ['translation'],

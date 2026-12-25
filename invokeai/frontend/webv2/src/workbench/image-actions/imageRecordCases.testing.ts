@@ -64,10 +64,40 @@ const CANVAS_REGION = {
   referenceImages: [],
 };
 
+const sdxlLayerCase = (): GenerateRecordCase => {
+  const { model, settings } = recallTunedSettingsFor('sdxl', {
+    label: 'layer-diffusion',
+    overrides: { format: 'diffusers' },
+  });
+  return {
+    label: 'SDXL transparent decode',
+    model,
+    settings: {
+      ...settings,
+      pidMode: 'off',
+      layerDiffusionEnabled: true,
+      loras: [
+        {
+          model: {
+            key: 'layer-lora',
+            layer_diffusion: true,
+            name: 'layer_xl_transparent_attn',
+            type: 'lora',
+            base: 'sdxl',
+          },
+          weight: 1,
+          isEnabled: true,
+        },
+      ],
+    },
+  };
+};
+
 /** Every Generate shape tuned off its recall defaults, then the cases a shape alone does not reach. */
 export const generateRecordCases = (): GenerateRecordCase[] => [
   ...generateGraphCases.map(({ base, shape }) => recallTunedSettingsFor(base, shape)),
   sdxlRefinerRecallCase(),
+  sdxlLayerCase(),
   flux2DevSourceRecallCase(),
   flux3UpsamplerRecallCase(),
   fluxReduxRecallCase(),

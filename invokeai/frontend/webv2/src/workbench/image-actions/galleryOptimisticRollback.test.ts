@@ -89,6 +89,30 @@ const applyRestorePatches = (state: WorkbenchState, patches: GalleryWidgetRestor
   );
 
 describe('gallery optimistic rollback against the real reducer', () => {
+  it('restores a removed upscale video only while no image has taken its place', () => {
+    const inputVideo = { height: 360, width: 640, video_name: 'clip.mp4' };
+    const state = workbenchReducer(createInitialWorkbenchState(), {
+      type: 'patchWidgetValues',
+      values: { inputVideo, mode: 'model-only' },
+      widgetId: 'upscale',
+    });
+    const before = captureGalleryWidgetKeyValues(state.projects);
+    const removed = workbenchReducer(state, { itemKeys: ['video:clip.mp4'], type: 'removeGalleryItems' });
+    const entries = diffGalleryWidgetKeyValues(before, removed.projects);
+    const readInput = (current: WorkbenchState) =>
+      getProjectWidgetValues(getProject(current, state.activeProjectId), 'upscale').inputVideo;
+    expect(readInput(removed)).toBeNull();
+    const restore = (current: WorkbenchState) =>
+      applyRestorePatches(current, selectRestorableGalleryWidgetPatches(entries, current.projects));
+    expect(readInput(restore(removed))).toEqual(inputVideo);
+    const replaced = workbenchReducer(removed, {
+      type: 'patchWidgetValues',
+      values: { inputImage: upscaleInputImage },
+      widgetId: 'upscale',
+    });
+    expect(readInput(restore(replaced))).toBeNull();
+  });
+
   it('restores recentImages, selection, compareImage, and upscale.inputImage after a totally-failed delete', () => {
     const { projectId, state } = seedProjectWithItem();
 

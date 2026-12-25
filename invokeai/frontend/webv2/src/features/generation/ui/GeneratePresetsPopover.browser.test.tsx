@@ -101,6 +101,17 @@ afterEach(async () => {
 
 describe('GeneratePresetsPopover', () => {
   const model: MainModelConfig = { base: 'sdxl', key: 'sdxl', name: 'SDXL', type: 'main' };
+  const ipAdapter = { base: 'sdxl', type: 'ip_adapter', name: 'Style adapter', key: 'style' };
+  const reference = {
+    id: 'style-reference',
+    isEnabled: true,
+    config: {
+      type: 'ip_adapter',
+      model: ipAdapter,
+      image: { original: { image: { image_name: 'style.png', width: 512, height: 512 } } },
+      weight: 0.6,
+    },
+  };
   const openPresets = () =>
     act(() => userEvent.click(document.querySelector<HTMLElement>('[aria-label="widgets.generate.presets"]')!));
   const clickPreset = async (label: string) => {
@@ -164,6 +175,9 @@ describe('GeneratePresetsPopover', () => {
       current: {
         ...getDefaultGenerateSettings(model),
         dynamicPromptsEnabled: false,
+        layerDiffusionEnabled: true,
+        adetailer: [{ detector: 'face', isEnabled: true }],
+        controls: [{ imageName: 'map.png' }],
         model,
         promptTemplate: template,
         steps: 30,
@@ -184,7 +198,14 @@ describe('GeneratePresetsPopover', () => {
     await openPresets();
     await clickPreset('Older preset');
 
-    expect(values.current).toMatchObject({ dynamicPromptsEnabled: false, promptTemplate: null, steps: 12 });
+    expect(values.current).toMatchObject({
+      dynamicPromptsEnabled: false,
+      promptTemplate: null,
+      steps: 12,
+      controls: [],
+      adetailer: [],
+      layerDiffusionEnabled: false,
+    });
 
     const later = { ...template, id: 'noir', name: 'Noir' };
     values.current = { ...values.current, promptTemplate: later };
@@ -222,12 +243,33 @@ describe('GeneratePresetsPopover', () => {
     const save = vi.fn((label: string, values: Record<string, unknown>) => ({ id: 'saved', label, values }));
     const setIncludePrompts = vi.fn();
     const patchGenerateSettings = vi.fn();
-    const saved = { ...getDefaultGenerateSettings(model), positivePrompt: 'a castle', steps: 12 };
+    const saved = {
+      ...getDefaultGenerateSettings(model),
+      positivePrompt: 'a castle',
+      steps: 12,
+      referenceImages: [reference],
+      controls: [
+        {
+          id: 'one',
+          imageName: 'edges.png',
+          original: { imageName: 'original.png' },
+          kind: 'controlnet',
+          model: { base: 'sdxl', key: 'edges', name: 'Edges', type: 'controlnet' },
+          isEnabled: true,
+          weight: 1,
+          beginEndStepPct: [0, 1],
+        },
+      ],
+      adetailer: [
+        { detector: 'face', isEnabled: true, detailPrompt: 'private details', target: 'private target' },
+        { detector: 'grounding_dino', target: 'private object', isEnabled: true },
+      ],
+    };
     const values = { current: { ...saved, model } as Record<string, unknown> };
     const adapter = {
       ...ADAPTER,
       generateValues: { getSnapshot: () => values.current, subscribe: () => () => {} },
-      models: { ...ADAPTER.models, catalog: [model] },
+      models: { ...ADAPTER.models, catalog: [model, ipAdapter] },
       presets: { ...ADAPTER.presets, presets: [], save, setIncludePrompts },
       settings: { ...ADAPTER.settings, patchGenerateSettings },
     } as unknown as GenerationUiAdapter;
@@ -250,11 +292,17 @@ describe('GeneratePresetsPopover', () => {
     const [label, presetValues] = save.mock.calls[0]! as [string, Record<string, unknown>];
     expect(label).toBe('Settings only');
     expect(presetValues).not.toHaveProperty('positivePrompt');
-    expect(presetValues).toMatchObject({ steps: 12 });
+    expect(presetValues).toMatchObject({
+      steps: 12,
+      controls: [],
+      referenceImages: [reference],
+      adetailer: [{ detector: 'face', detailPrompt: '' }],
+    });
+    expect(JSON.stringify(presetValues)).not.toContain('private');
     expect(setIncludePrompts).toHaveBeenCalledExactlyOnceWith(false);
     await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('widgets.generate.presets');
 
-    values.current = { ...saved, model, positivePrompt: 'a lighthouse', steps: 30 };
+    values.current = { ...saved, model, referenceImages: [], positivePrompt: 'a lighthouse', steps: 30 };
     await renderAdapter({
       ...adapter,
       presets: { ...adapter.presets, presets: [{ id: 'saved', label: 'Settings only', values: presetValues }] },
@@ -264,13 +312,23 @@ describe('GeneratePresetsPopover', () => {
     await clickPreset('Settings only');
 
     expect(patchGenerateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ positivePrompt: 'a lighthouse', steps: 12 }),
+      expect.objectContaining({
+        positivePrompt: 'a lighthouse',
+        steps: 12,
+        referenceImages: [
+          expect.objectContaining({ id: reference.id, config: expect.objectContaining({ weight: 0.6 }) }),
+        ],
+      }),
       'project-1'
     );
   });
 
   it('updates the loaded preset once the settings change, keeping its prompt choice, and Undo restores it', async () => {
-    const presetValues: Record<string, unknown> = { ...getDefaultGenerateSettings(model), steps: 12 };
+    const presetValues: Record<string, unknown> = {
+      ...getDefaultGenerateSettings(model),
+      steps: 12,
+      referenceImages: [reference],
+    };
     delete presetValues.positivePrompt;
     delete presetValues.negativePrompt;
     const stored = { current: [{ id: 'p', label: 'Mine', values: presetValues }] as GeneratePresetRecord[] };
@@ -283,7 +341,7 @@ describe('GeneratePresetsPopover', () => {
       ({
         ...ADAPTER,
         generateValues: { getSnapshot: () => values.current, subscribe: () => () => {} },
-        models: { ...ADAPTER.models, catalog: [model] },
+        models: { ...ADAPTER.models, catalog: [model, ipAdapter] },
         notifications: { ...ADAPTER.notifications, undoable },
         presets: { ...ADAPTER.presets, presets: stored.current, update },
         settings: {
@@ -307,8 +365,13 @@ describe('GeneratePresetsPopover', () => {
     await act(() => userEvent.click(document.querySelector<HTMLElement>('[aria-label^="widgets.generate.presets"]')!));
 
     // Just loaded, the settings match it.
-    expect(values.current).toMatchObject({ steps: 12 });
+    expect(values.current).toMatchObject({ steps: 12, referenceImages: [reference] });
     expect(updateButton().disabled).toBe(true);
+
+    const edited = { ...reference, config: { ...reference.config, weight: 0.85 } };
+    values.current = { ...values.current, referenceImages: [edited] };
+    await renderAdapter(buildAdapter());
+    expect(updateButton().disabled).toBe(false);
 
     values.current = { ...values.current, positivePrompt: 'a castle', steps: 20 };
     await renderAdapter(buildAdapter());
@@ -317,7 +380,7 @@ describe('GeneratePresetsPopover', () => {
     await act(() => userEvent.click(updateButton()));
 
     expect(update).toHaveBeenCalledOnce();
-    expect(stored.current[0]!.values).toMatchObject({ steps: 20 });
+    expect(stored.current[0]!.values).toMatchObject({ steps: 20, referenceImages: [edited] });
     expect(stored.current[0]!.values).not.toHaveProperty('positivePrompt');
     await renderAdapter(buildAdapter());
     expect(updateButton().disabled).toBe(true);

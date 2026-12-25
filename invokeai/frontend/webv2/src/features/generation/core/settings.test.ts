@@ -374,6 +374,31 @@ describe('Generate widget value snapshots', () => {
     expect(clone.loras[0]?.model).not.toBe(values.loras[0]?.model);
   });
 
+  it('retains the compact detail model in presets and rebinds only matching weights on reinstall', () => {
+    const pick = {
+      base: 'sdxl',
+      type: 'main',
+      name: 'Detail',
+      key: 'old',
+      hash: 'sha',
+      variant: 'inpaint',
+      format: 'diffusers',
+    };
+    const externalModel = { ...pick, path: '/private', default_settings: { steps: 17 } };
+    const saved = normalizeGenerateSettings({
+      ...values,
+      adetailer: [{ detector: 'hand', externalModel, isEnabled: true }],
+    })!;
+    expect(saved.adetailer?.[0]?.externalModel).toEqual(pick);
+    const snapshot = cloneGenerateWidgetValues({ ...saved, model });
+    expect(snapshot.adetailer?.[0]?.externalModel).not.toBe(saved.adetailer?.[0]?.externalModel);
+    const replacement = { ...externalModel, key: 'fresh' };
+    const rebound = syncGenerateWidgetValuesWithModels(snapshot, [{ ...externalModel, is_missing: true }, replacement]);
+    expect(rebound.adetailer?.[0]?.externalModel).toEqual({ ...pick, key: 'fresh' });
+    expect(syncGenerateWidgetValuesWithModels(rebound, [replacement])).toBe(rebound);
+    expect(syncGenerateWidgetValuesWithModels(snapshot, [{ ...externalModel, hash: 'different' }])).toBe(snapshot);
+  });
+
   it('uses current backend model records for same-key stored selections', () => {
     const currentModel = { ...model, format: 'diffusers' as const, name: 'Current Model' };
     const currentLora = { ...lora, name: 'Current LoRA' };

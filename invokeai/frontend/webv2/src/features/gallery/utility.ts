@@ -22,9 +22,13 @@ export {
   type GalleryItemDragSource,
 } from './ui/galleryDnd';
 
+export { readGalleryOriginal } from './data/imageUrls';
 export { GalleryDragCursor } from './ui/GalleryDragCursor';
 
-import { getGalleryImageFullUrl, getGalleryImageThumbnailUrl } from './data/imageUrls';
+import { captureAccountScope } from '@platform/state/accountLifecycle';
+import { useMemo, useSyncExternalStore } from 'react';
+
+import { getGalleryImageFullUrl, getGalleryImageThumbnailUrl, previewImageSource } from './data/imageUrls';
 import { getGalleryVideoFullUrl, getGalleryVideoThumbnailUrl } from './data/videoUrls';
 
 export const galleryImageUrls = {
@@ -38,3 +42,10 @@ export const galleryVideoUrls = {
 } as const;
 
 export { abortGalleryLocatorRequests, createGalleryLocatorRequest, type GalleryLocatorRequest } from './core/selection';
+
+export const usePreviewImage = (name: string, url?: string, prefetch = false) => {
+  const owner = captureAccountScope();
+  const source = useMemo(() => previewImageSource(owner, name, url, prefetch), [name, owner, prefetch, url]);
+  const src = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  return { cached: source.cached, onError: source.onError, src };
+};

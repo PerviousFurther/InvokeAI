@@ -170,11 +170,10 @@ def test_the_real_app_uses_the_configured_level():
     assert installed[0].kwargs["compresslevel"] == app_config.http_compression_level
 
 
-def test_the_default_level_is_unchanged():
-    """Adding the setting must not change what existing installs do — the default is still 9."""
+def test_fast_compression_is_the_default():
     from invokeai.app.services.config.config_default import InvokeAIAppConfig
 
-    assert InvokeAIAppConfig().http_compression_level == 9
+    assert InvokeAIAppConfig().http_compression_level == 1
 
 
 @pytest.mark.parametrize("level", [-1, 10])

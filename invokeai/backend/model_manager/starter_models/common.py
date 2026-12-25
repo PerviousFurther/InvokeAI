@@ -158,12 +158,30 @@ esrgan_srx4 = StarterModel(
     type=ModelType.SpandrelImageToImage,
 )
 
+realesrgan_anime_x4 = StarterModel(
+    source_urls=["https://github.com/xinntao/Real-ESRGAN"],
+    name="RealESRGAN_x4plus_anime_6B",
+    base=BaseModelType.Any,
+    source="https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth",
+    description="Compact 4x upscaler for anime images and illustrations.",
+    type=ModelType.SpandrelImageToImage,
+)
+
+realesrgan_video_x4 = StarterModel(
+    source_urls=["https://github.com/xinntao/Real-ESRGAN"],
+    name="realesr-animevideov3",
+    base=BaseModelType.Any,
+    source="https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth",
+    description="Lightweight 4x upscaler for animated video frames.",
+    type=ModelType.SpandrelImageToImage,
+)
+
 realesrgan_x2 = StarterModel(
     source_urls=["https://github.com/xinntao/Real-ESRGAN"],
     name="RealESRGAN_x2plus",
     base=BaseModelType.Any,
     source="https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth",
-    description="A Real-ESRGAN 2x upscaling model (general-purpose).",
+    description="General-purpose 2x upscaler for photographs and video frames.",
     type=ModelType.SpandrelImageToImage,
 )
 

@@ -6,7 +6,7 @@ import type { FamilyGraph, FamilyLatentSpace } from '@features/generation/core/f
 import type { ComponentModelConfig, GenerateModelConfig, GenerateSettings } from '@features/generation/core/types';
 
 import {
-  getDenoisingStartClipping,
+  getDenoisingStartForStrength,
   getGenerationUiPolicy,
   getGenerationValidationReasons,
   hasEnabledKrea2EditReferences,
@@ -15,8 +15,10 @@ import {
   describeExternalCanvasRefusal,
   isExternalTextOnlyCanvasModel,
 } from '@features/generation/core/externalProvider';
-import { buildExternalGraph, getFamilyGraphBuilder } from '@features/generation/core/graph';
+import { addFluxFillConditioning } from '@features/generation/core/fluxFill';
+import { addDetailer, buildExternalGraph, getFamilyGraphBuilder } from '@features/generation/core/graph';
 import {
+  getOrAddLliteCollector,
   addEdge,
   addNode,
   addOutputPostprocessors,
@@ -42,7 +44,7 @@ import type {
   Rect,
 } from './types';
 
-import { addControlLayers, getOrAddLliteCollector } from './addControlLayers';
+import { addControlLayers } from './addControlLayers';
 import {
   addRegionalGuidance,
   getEffectiveLayoutKind,
@@ -58,15 +60,6 @@ import {
 import { type CanvasSize, resolveCanvasProcessingSize } from './canvasProcessingSize';
 import { isAnimaInpaintAdapterModel } from './controlValidation';
 
-/** Sigma-clipping families start at 1 - strength^0.2; FLUX Fill at 0; others at 1 - strength. */
-const canvasDenoisingStart = (model: GenerateModelConfig, strength: number): number => {
-  if (isFluxFillModel(model)) {
-    return 0;
-  }
-  const usesOptimizedCurve = getDenoisingStartClipping(model)?.kind === 'sigma';
-  return 1 - strength ** (usesOptimizedCurve ? 0.2 : 1);
-};
-
 /** Re-derives the base denoise range from the strength; the refiner hand-over rule stays with its owner. */
 const setCanvasDenoisingRange = (
   denoise: BackendInvocationContract,
@@ -74,7 +67,7 @@ const setCanvasDenoisingRange = (
   settings: GenerateSettings,
   strength: number
 ): void => {
-  Object.assign(denoise, getBaseDenoisingRange(settings, model, canvasDenoisingStart(model, strength)));
+  Object.assign(denoise, getBaseDenoisingRange(settings, model, getDenoisingStartForStrength(model, strength)));
 };
 
 const isImageMode = (mode: CompileCanvasGraphInput['mode']): boolean => mode !== 'txt2img';
@@ -765,19 +758,12 @@ const graftFluxFill = (
     mode === 'outpaint'
       ? addOutpaintMask(graph, initialImageName, input.maskImageName)
       : { image_name: input.maskImageName as string };
-  // Below white (cutoff 255) is True: regenerate.
-  const maskTensor = addNode(graph, {
-    cutoff: 255,
-    id: 'flux_fill_mask_tensor',
-    ...('node' in canvasMask ? {} : { image: canvasMask }),
-    type: 'image_mask_to_tensor',
+  const maskTensor = addFluxFillConditioning(graph, {
+    denoise,
+    id: 'flux_fill',
+    image: { image_name: initialImageName },
+    mask: canvasMask,
   });
-  if ('node' in canvasMask) {
-    addEdge(graph, canvasMask.node, canvasMask.field, maskTensor, 'image');
-  }
-  const fill = addNode(graph, { id: 'flux_fill', image: { image_name: initialImageName }, type: 'flux_fill' });
-  addEdge(graph, maskTensor, 'mask', fill, 'mask');
-  addEdge(graph, fill, 'fill_cond', denoise, 'fill_conditioning');
 
   // White = keep, black = regenerate, the convention of the paste-back and of the control adapters.
   const keepTensor = addNode(graph, { id: 'flux_fill_keep_tensor', type: 'invert_tensor_mask' });
@@ -1141,6 +1127,11 @@ export const compileCanvasGraph = (input: CompileCanvasGraphInput): CompiledCanv
 
   const family = builder(settings, model, outputIsIntermediate, runtimeProjectSettings);
   const backendGraph = family.graph;
+  // Paste-back must remain the last edit so even a detected target crossing the mask respects protected pixels.
+  const masked = mode === 'inpaint' || mode === 'outpaint';
+  if (masked) {
+    addDetailer(backendGraph, model, settings, runtimeProjectSettings, outputIsIntermediate);
+  }
   const { compositing } = input;
 
   let inpaint: CanvasInpaintSources | undefined;
@@ -1216,6 +1207,9 @@ export const compileCanvasGraph = (input: CompileCanvasGraphInput): CompiledCanv
     );
   }
   // After every mode has settled its final image node, so the filters see the composited/resized result.
+  if (!masked) {
+    addDetailer(backendGraph, model, settings, runtimeProjectSettings, outputIsIntermediate);
+  }
   addOutputPostprocessors(backendGraph, runtimeProjectSettings, outputIsIntermediate);
   setCanvasMetadataDimensions(backendGraph, bbox);
   recordCanvasInputs(backendGraph, input);

@@ -20,6 +20,11 @@ export const VIDEO_SECTION_IDS = {
 
 /** Workbench supplies this UI port because features cannot import workbench. */
 export interface VideoUiAdapter {
+  presets?: {
+    items: readonly { id: string; label: string; values: Record<string, unknown> }[];
+    save(label: string, values: Record<string, unknown>): void;
+    remove(id: string): void;
+  };
   /** Reveal this media's board, page, and cell in Gallery and show Preview. */
   findInGallery(ref: GalleryItemRef): void;
   /**

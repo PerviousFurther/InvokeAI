@@ -178,12 +178,12 @@ export const builtInLayoutPresetDescriptors: BuiltInLayoutPresetDescriptor[] = [
       left: createRegion({
         activeInstanceId: 'generate',
         instanceIds: ['generate', 'upscale'],
-        sizePx: 450,
+        sizePx: 0,
       }),
       right: createRegion({
         activeInstanceId: 'gallery',
         instanceIds: ['gallery', 'image-map', 'queue'],
-        sizePx: 450,
+        sizePx: 0,
       }),
     },
   }),
@@ -212,13 +212,13 @@ export const builtInLayoutPresetDescriptors: BuiltInLayoutPresetDescriptor[] = [
       left: createRegion({
         activeInstanceId: 'generate',
         instanceIds: ['generate', 'upscale'],
-        sizePx: 450,
+        sizePx: 0,
       }),
       right: createRegion({
         activeInstanceId: 'layers',
         // Place Preview behind Layers so its float/dock and floated Invoke controls remain reachable.
         instanceIds: ['layers', 'preview'],
-        sizePx: 450,
+        sizePx: 0,
       }),
     },
   }),
@@ -248,12 +248,12 @@ export const builtInLayoutPresetDescriptors: BuiltInLayoutPresetDescriptor[] = [
       left: createRegion({
         activeInstanceId: 'video',
         instanceIds: ['video', 'upscale'],
-        sizePx: 450,
+        sizePx: 0,
       }),
       right: createRegion({
         activeInstanceId: 'gallery',
         instanceIds: ['gallery', 'queue'],
-        sizePx: 450,
+        sizePx: 0,
       }),
     },
   }),
@@ -282,12 +282,12 @@ export const builtInLayoutPresetDescriptors: BuiltInLayoutPresetDescriptor[] = [
       left: createRegion({
         activeInstanceId: 'workflow',
         instanceIds: ['workflow'],
-        sizePx: 450,
+        sizePx: 0,
       }),
       right: createRegion({
         activeInstanceId: 'queue',
         instanceIds: ['queue', 'preview', 'gallery', 'image-map'],
-        sizePx: 450,
+        sizePx: 0,
       }),
     },
   }),

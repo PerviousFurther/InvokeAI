@@ -23,10 +23,17 @@ export type TileControlNetModelConfig = ModelIdentifierConfig & { type: 'control
  */
 export type UpscaleMode = 'refine' | 'model-only';
 
+export interface UpscaleVideoInput {
+  video_name: string;
+  width: number;
+  height: number;
+}
+
 /** Project-persisted settings owned by the Upscale widget. */
 export interface UpscaleWidgetValues {
   mode: UpscaleMode;
   inputImage: ImageWithDims | null;
+  inputVideo: UpscaleVideoInput | null;
   upscaleModel: SpandrelModelConfig | null;
   scale: number;
   creativity: number;

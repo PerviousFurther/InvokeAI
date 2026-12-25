@@ -19,6 +19,7 @@ import {
   registerImageCluster,
 } from '@features/gallery/contracts';
 import { galleryKeys } from '@features/gallery/queries';
+import { getDefaultGenerateSettings } from '@features/generation/settings';
 import { seedArchitectureCapabilities } from '@features/models/core/architectureCapabilities.testing';
 import { createDefaultUpscaleWidgetValues } from '@features/upscale';
 import { getWorkflowGeneratorKey } from '@features/workflow/utility';
@@ -470,6 +471,27 @@ const submitGenerate = (state: WorkbenchState) =>
     type: 'submitResolvedInvocationSnapshot',
   });
 
+it('rechecks the MOSS detail model before queuing when no catalog was available to the invoking command', () => {
+  const model = { type: 'main' as const, base: 'moss-image', format: 'diffusers', key: 'moss', name: 'MOSS-Image' };
+  const pass = {
+    detector: 'face',
+    isEnabled: true,
+    target: 'face',
+    resolution: 512,
+    maxDetections: 1,
+    padding: 8,
+    confidence: 0.3,
+    strength: 0.4,
+    detailPrompt: '',
+  } as const;
+  const externalModel = { ...model, base: 'sdxl', key: 'portrait', name: 'Portrait' };
+  const settings = { ...getDefaultGenerateSettings(model), model };
+  const native = primeGenerate(undefined, { ...settings, adetailer: [pass] });
+  const external = primeGenerate(undefined, { ...settings, adetailer: [{ ...pass, externalModel }] });
+  expect(getActiveProject(submitGenerate(native)).queue.items).toHaveLength(1);
+  expect(getActiveProject(submitGenerate(external)).queue.items).toHaveLength(0);
+});
+
 describe('Invoke Front', () => {
   const getQueuedSnapshot = (state: WorkbenchState) => getActiveProject(state).queue.items[0]?.snapshot;
 
@@ -722,6 +744,57 @@ describe('model-only upscale submissions', () => {
     expect(getProjectWidgetValues(getActiveProject(state), 'upscale').seed).toBe(10);
   });
 
+  it('submits a restored video input only with metadata read for that video', () => {
+    const inputVideo = { height: 30, width: 34, video_name: 'clip.mp4' };
+    const stored = workbenchReducer(primeModelOnly(), {
+      type: 'patchWidgetValues',
+      values: { inputImage: null, inputVideo, scale: 1.5 },
+      widgetId: 'upscale',
+    });
+    const hydrated = workbenchReducer(createInitialWorkbenchState(), { type: 'hydrateWorkbench', state: stored });
+    expect(getProjectWidgetValues(getActiveProject(hydrated), 'upscale').inputVideo).toEqual(inputVideo);
+    expect(getQueued(submitRoute(hydrated, inputVideo.video_name)).snapshot).toBeUndefined();
+
+    const submitted = workbenchReducer(hydrated, {
+      backendSupportsCancellation: true,
+      models: [upscaler],
+      route: { destination: 'gallery', destinationLocked: false, sourceId: 'upscale', sourceLocked: false },
+      projectId: hydrated.activeProjectId,
+      type: 'submitResolvedInvocationSnapshot',
+      upscaleSourceMetadata: { videoName: inputVideo.video_name, metadata: { seed: 33 } },
+    });
+    const { nodes, snapshot } = getQueued(submitted);
+    expect(nodes.upscale_output).toMatchObject({
+      video: { video_name: inputVideo.video_name },
+      type: 'spandrel_video_upscale',
+      metadata: { seed: 33 },
+    });
+    expect(snapshot?.presentation).toEqual({ batchCount: 1, height: 46, width: 52 });
+  });
+
+  it('queues a video upscale with the original metadata and even, non-grid output dimensions', () => {
+    const before = primeModelOnly();
+    const state = workbenchReducer(before, {
+      backendSupportsCancellation: true,
+      input: { width: 34, height: 32, video_name: 'clip.mp4' },
+      projectId: before.activeProjectId,
+      scale: 1.5,
+      sourceMetadata: { generation_mode: 'wan_t2v' },
+      type: 'submitModelOnlyUpscale',
+      upscaleModel: upscaler,
+    });
+    const { nodes, snapshot } = getQueued(state);
+    expect(nodes.upscale_output).toMatchObject({
+      video: { video_name: 'clip.mp4' },
+      scale: 1.5,
+      type: 'spandrel_video_upscale',
+      is_intermediate: false,
+      metadata: { generation_mode: 'wan_t2v' },
+    });
+    expect(snapshot?.presentation).toEqual({ batchCount: 1, height: 48, width: 52 });
+    expect(snapshot?.destination).toBe('gallery');
+  });
+
   it("queues the image menu's upscale to the gallery without touching the widget or the route", () => {
     listGalleryBoardsInCache('auto-board');
     let state = workbenchReducer(primeModelOnly(), {
@@ -734,7 +807,7 @@ describe('model-only upscale submissions', () => {
     state = workbenchReducer(state, {
       backendSupportsCancellation: true,
       // Odd sizes: 4x gives 404 x 324, which the result floors to multiples of 8 as the Upscale widget's does.
-      image: { height: 101, image_name: 'menu.png', width: 81 },
+      input: { height: 101, image_name: 'menu.png', width: 81 },
       projectId: state.activeProjectId,
       scale: 'native',
       sourceMetadata,
@@ -1480,7 +1553,7 @@ describe('workbench layout presets', () => {
       activeInstanceId: 'generate',
       instanceIds: ['generate', 'upscale'],
       isCollapsed: false,
-      sizePx: 450,
+      sizePx: 0,
     });
     expect(project.widgetRegions.center).toMatchObject({
       activeInstanceId: 'preview',
@@ -1492,7 +1565,7 @@ describe('workbench layout presets', () => {
       activeInstanceId: 'gallery',
       instanceIds: ['gallery', 'image-map', 'queue'],
       isCollapsed: false,
-      sizePx: 450,
+      sizePx: 0,
     });
     expect(project.widgetRegions.bottom).toMatchObject({
       activeInstanceId: 'gallery:bottom',
@@ -1704,7 +1777,7 @@ describe('workbench layout presets', () => {
 
     expect(state.account.layoutPresetOverrides?.compose).toBeUndefined();
     expect(state.account.layoutPresetRouteOverrides?.compose).toBeUndefined();
-    expect(getActiveProject(state).widgetRegions.right.sizePx).toBe(450);
+    expect(getActiveProject(state).widgetRegions.right.sizePx).toBe(0);
     expect(getActiveProject(state).invocation).toMatchObject({ destination: 'gallery', sourceId: 'workflow' });
   });
 

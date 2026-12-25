@@ -15,11 +15,8 @@ help:
 	@echo "test                     Run the unit tests."
 	@echo "frontend-install         Install the pnpm modules needed for the frontend"
 	@echo "frontend-build           Build the frontend for localhost:9090"
-	@echo "frontend-legacy-install  Install legacy frontend dependencies"
-	@echo "frontend-legacy-build    Build the legacy frontend for --web-legacy"
 	@echo "frontend-test            Run the frontend test suite once"
 	@echo "frontend-dev             Run the frontend in developer mode on localhost:5173"
-	@echo "frontend-legacy-dev      Run the legacy frontend development server"
 	@echo "frontend-api-install     Install shared API generation dependencies"
 	@echo "frontend-openapi         Generate the OpenAPI schema"
 	@echo "frontend-typegen         Generate types for the frontend from the OpenAPI schema"
@@ -63,18 +60,10 @@ frontend-install:
 frontend-build:
 	cd invokeai/frontend/webv2 && pnpm build
 
-# Compatibility aliases and explicit legacy commands
+# Compatibility aliases
 frontendv2-install: frontend-install
 
-frontend-legacy-install:
-	rm -rf invokeai/frontend/webv1/node_modules
-	cd invokeai/frontend/webv1 && pnpm install
-
-# Build the legacy frontend
 frontendv2-build: frontend-build
-
-frontend-legacy-build:
-	cd invokeai/frontend/webv1 && pnpm build
 
 # Run the frontend test suite once
 frontend-test:
@@ -84,11 +73,8 @@ frontend-test:
 frontend-dev:
 	cd invokeai/frontend/webv2 && pnpm dev
 
-# Run the legacy frontend in dev mode
+# Compatibility alias
 frontendv2-dev: frontend-dev
-
-frontend-legacy-dev:
-	cd invokeai/frontend/webv1 && pnpm run dev
 
 # Install the shared contract generation tools
 frontend-api-install:

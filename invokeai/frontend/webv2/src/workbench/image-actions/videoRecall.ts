@@ -26,6 +26,8 @@ import {
   getVideoValidationReasons,
   isConditioningClipExcludingFrames,
   isSupportedVideoModel,
+  isVideoUpscaleScale,
+  isVideoUpscaler,
   isValidVideoNumFrames,
   LTX2_NUM_FRAMES_STEP,
   MINIMAX_H3_FPS,
@@ -244,6 +246,9 @@ export interface VideoRecallRecord {
   loras: readonly { lowNoiseWeight?: number; model: RecordedModelRef; target?: WanLoraTarget; weight: number }[];
   hybridStartBlock: number | null;
   contextFrames: number | null;
+  temporalUpsample: boolean | null;
+  postUpscaleModel: RecordedModelRef | null;
+  postUpscaleScale: VideoWidgetValues['postUpscaleScale'] | null;
   /** Keyframes and source clip; in extend mode the first frame was extracted from the source, so it is dropped. */
   media: { firstFrameName: string | null; lastFrameName: string | null; sourceVideoName: string | null };
   sourceVideoTrim: { endFrame: number; startFrame: number } | null;
@@ -370,6 +375,9 @@ export const parseVideoRecallRecord = (metadata: unknown): VideoRecallRecord | n
       return ref ? [{ modelType, ref, valuesKey }] : [];
     }),
     conditioningClip: getConditioningClip(metadata),
+    temporalUpsample: typeof metadata.ltx2_temporal_upsample === 'boolean' ? metadata.ltx2_temporal_upsample : null,
+    postUpscaleModel: toRecordedModelRef(getRecord(metadata, 'video_upscale_model')),
+    postUpscaleScale: isVideoUpscaleScale(metadata.video_upscale_scale) ? metadata.video_upscale_scale : null,
     contextFrames: getInteger(metadata, 'ltx2_context_frames'),
     fps: getIntegerIn(metadata, 'fps', 1, 120),
     hasLoraList: Array.isArray(metadata.loras),
@@ -555,7 +563,8 @@ export const getVideoRecallCapabilities = (metadata: unknown): VideoRecallCapabi
   const record = parseVideoRecallRecord(metadata);
 
   if (!record?.isVideoGeneration) {
-    return EMPTY_VIDEO_RECALL_CAPABILITIES;
+    const upscale = Boolean(record?.postUpscaleModel && record.postUpscaleScale);
+    return { ...EMPTY_VIDEO_RECALL_CAPABILITIES, all: upscale, remix: upscale };
   }
 
   // A recorded null negative prompt is applied too: it switches the negative prompt off.
@@ -574,6 +583,7 @@ export const getVideoRecallCapabilities = (metadata: unknown): VideoRecallCapabi
     record.modalityScale !== null ||
     record.fps !== null ||
     size ||
+    (record.postUpscaleModel !== null && record.postUpscaleScale !== null) ||
     record.components.length > 0 ||
     record.loras.length > 0 ||
     record.hybridStartBlock !== null ||
@@ -644,8 +654,24 @@ export const buildVideoRecallSettings = ({
 }): (VideoRecallResult & { mediaNames: VideoRecallMediaNames }) | null => {
   const record = parseVideoRecallRecord(metadata);
 
-  if (!record || (requireGenerationMode && !record.isVideoGeneration)) {
+  if (!record) {
     return null;
+  }
+
+  // A standalone upscale of an imported video has no generator. Restore only the model/scale
+  // pair, never treating unrelated source metadata as a full generation record.
+  const upscaler =
+    record.postUpscaleModel && record.postUpscaleScale
+      ? resolveVideoModel(record.postUpscaleModel, models.filter(isVideoUpscaler))
+      : null;
+  if (requireGenerationMode && !record.isVideoGeneration) {
+    return (kind === 'all' || kind === 'remix') && upscaler && record.postUpscaleScale
+      ? {
+          fields: ['components'],
+          mediaNames: createEmptyMediaNames(),
+          values: { ...currentValues, postUpscaleModel: upscaler, postUpscaleScale: record.postUpscaleScale },
+        }
+      : null;
   }
 
   const fields: VideoRecalledField[] = [];
@@ -829,6 +855,24 @@ export const buildVideoRecallSettings = ({
     }
   }
 
+  if (upscaler && record.postUpscaleScale) {
+    values.postUpscaleModel = upscaler;
+    values.postUpscaleScale = record.postUpscaleScale;
+    componentsRecalled = true;
+  } else if ((!partial || record.postUpscaleModel) && values.postUpscaleModel) {
+    values.postUpscaleModel = null;
+    values.postUpscaleScale = 2;
+    componentsRecalled = true;
+  }
+  if (!partial || record.temporalUpsample !== null) {
+    const temporalUpsample = model.base === 'ltx-2' && record.temporalUpsample === true;
+    if (temporalUpsample || values.temporalUpsample) {
+      values.temporalUpsample = temporalUpsample;
+      if (!fields.includes('fps')) {
+        fields.push('fps');
+      }
+    }
+  }
   // Restore only an installed recorded hybrid base, else clear it; absent required components keep current picks.
   if (!hybridBaseRecalled && !partial) {
     if (values.h3HybridBaseModel) {

@@ -256,15 +256,15 @@ API responses (JSON, HTML, JS, CSS, SVG) भेजने से पहले gzi
 Compression server के event loop पर चलता है, जिसका मतलब है कि अपनी अवधि में यह _बाकी सब कुछ_ block कर देता है: इसके चलने के दौरान कोई दूसरा request serve नहीं होता और कोई progress event नहीं पहुँचता। `http_compression_level` सेटिंग इस संतुलन को नियंत्रित करती है:
 
 ```yaml
-http_compression_level: 9 # default value
+http_compression_level: 1 # default value
 ```
 
 | Value   | व्यवहार |
 | ------- | --- |
 | `0`     | कोई compression नहीं। Responses जैसे हैं वैसे भेजे जाते हैं और compression middleware इंस्टॉल नहीं होता। |
-| `1`     | सबसे तेज़ compression, थोड़ा बड़ा output। |
+| `1`     | सबसे तेज़ compression, थोड़ा बड़ा output। यह default है। |
 | `2`–`8` | क्रमशः धीमा, थोड़ा-सा छोटा। |
-| `9`     | सबसे छोटा output, कहीं सबसे धीमा। यह default है। |
+| `9`     | सबसे छोटा output, कहीं सबसे धीमा।                |
 
 यह सेटिंग `INVOKEAI_HTTP_COMPRESSION_LEVEL` environment variable के रूप में भी दी जा सकती है।
 
@@ -272,11 +272,11 @@ http_compression_level: 9 # default value
 
 | Level |    समय |        Output |
 | ----- | ------: | ------------: |
-| `1`   | 16.4 ms | input का 6.1% |
+| `1`   | 16.4 ms | input का 6.1% यह default है। |
 | `6`   | 36.1 ms | input का 5.9% |
 | `9`   | 90.2 ms | input का 5.7% |
 
-Level 9, bandwidth के 0.4 percentage points बचाने के लिए 5.5× event-loop समय खर्च करता है। Locally-served इंस्टॉल पर bandwidth मुफ़्त है लेकिन रुकावट नहीं, इसलिए वहाँ `http_compression_level: 1` आमतौर पर बेहतर सेटिंग है — default `9` पर केवल इसलिए रहता है ताकि अपग्रेड करने से किसी का इंस्टॉल चुपचाप अलग व्यवहार न करने लगे।
+Level 9, bandwidth के 0.4 percentage points बचाने के लिए 5.5× event-loop समय खर्च करता है।
 
 :::tip[Reverse proxy के पीछे]
 अगर आप InvokeAI को nginx, Caddy, या इसी तरह के किसी proxy से serve करते हैं, तो `http_compression_level: 0` सेट करें और इसके बजाय proxy को compress करने दें। Proxy यह काम InvokeAI के event loop के बजाय अपनी process में करता है, और एक ही bytes को दो बार compress करने से बचाता है।

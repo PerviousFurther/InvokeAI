@@ -81,6 +81,7 @@ const createImageItem = (name: string): GalleryImageItem => ({
 
 const itemActions = {
   deleteItems: vi.fn(),
+  copyImage: vi.fn(),
   downloadItem: vi.fn(),
   downloadItems: vi.fn(),
   moveItemsToBoard: vi.fn(),

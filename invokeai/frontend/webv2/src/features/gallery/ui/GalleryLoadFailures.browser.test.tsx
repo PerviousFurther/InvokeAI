@@ -118,6 +118,7 @@ const noop = () => undefined;
 const runtime = { commands: { register: () => noop }, hotkeys: { register: () => noop } };
 const itemActions = {
   deleteItems: vi.fn(),
+  copyImage: vi.fn(),
   downloadItem: vi.fn(),
   downloadItems: vi.fn(),
   moveItemsToBoard: vi.fn(),

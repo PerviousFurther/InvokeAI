@@ -19,12 +19,18 @@ const dynamicSpecifiers = (source: string | undefined): Set<string> =>
  * orders differ, so only the entry's import surface can be checked cheaply.
  */
 describe('gallery React entry', () => {
-  it('reaches only the eager UI port, the image recovery leaf hook, the media usage panel and core types', () => {
+  it('reaches only the eager UI port, the copy and image recovery leaves, the media usage panel and core types', () => {
     const source = sources['./react.ts'];
 
     expect(source).toBeDefined();
     expect(staticSpecifiers(source)).toEqual(
-      new Set(['./ui/GalleryUiContext', './ui/useGalleryImageRecovery', './ui/GalleryMediaUsagePanel', './core/types'])
+      new Set([
+        './ui/GalleryUiContext',
+        './ui/GalleryImageCopyHotkey',
+        './ui/useGalleryImageRecovery',
+        './ui/GalleryMediaUsagePanel',
+        './core/types',
+      ])
     );
   });
 

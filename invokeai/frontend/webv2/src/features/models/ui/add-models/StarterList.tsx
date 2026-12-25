@@ -165,16 +165,19 @@ export const StarterList = ({
   );
 };
 
-const StarterBadges = ({ model }: { model: StarterModel }) => (
-  <>
-    <Badge colorPalette={getModelBaseColorPalette(model.base)} fontSize="xs" size="lg" variant="surface">
-      {getModelBaseLabel(model.base)}
-    </Badge>
-    <Badge colorPalette="gray" fontSize="xs" size="lg" variant="surface">
-      {getModelTypeLabel(model.type)}
-    </Badge>
-  </>
-);
+const StarterBadges = ({ model }: { model: StarterModel }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Badge colorPalette={getModelBaseColorPalette(model.base)} fontSize="xs" size="lg" variant="surface">
+        {getModelBaseLabel(model.base)}
+      </Badge>
+      <Badge colorPalette="gray" fontSize="xs" size="lg" variant="surface">
+        {model.type === 'spandrel_image_to_image' ? t('models.upscaler') : getModelTypeLabel(model.type)}
+      </Badge>
+    </>
+  );
+};
 
 /** Starter descriptions carry the dependency note; allow a second line rather than cutting it off. */
 const StarterDescription = ({ text }: { text: string }) => (

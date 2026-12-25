@@ -1,6 +1,7 @@
 import type { GalleryItem } from '@features/gallery';
 
 import { Flex, Spinner } from '@chakra-ui/react';
+import { usePreviewImage } from '@features/gallery/utility';
 import { useCallback, useState, type CSSProperties, type Ref } from 'react';
 
 import type { PreviewNeighbor, PreviewNeighbors } from './usePreviewNavigation';
@@ -68,8 +69,13 @@ const PreviewSwipeNeighbor = ({
 
 /** The thumbnail underlays the full image until it loads; no shadow, which would bleed past the stage. */
 const NeighborMedia = ({ item }: { item: GalleryItem }) => {
+  const { cached, onError, src } = usePreviewImage(item.name, item.kind === 'image' ? item.fullUrl : undefined);
   const [isLoaded, setIsLoaded] = useState(false);
   const handleSettled = useCallback(() => setIsLoaded(true), []);
+  const handleError = useCallback(() => {
+    onError?.();
+    handleSettled();
+  }, [handleSettled, onError]);
 
   return (
     <FittedFrame
@@ -78,18 +84,22 @@ const NeighborMedia = ({ item }: { item: GalleryItem }) => {
       frameHeight={item.height}
       frameWidth={item.width}
     >
-      {item.kind === 'image' && !isLoaded ? (
+      {item.kind === 'image' && !cached && !isLoaded ? (
         <img alt="" draggable={false} src={item.thumbnailUrl} style={THUMBNAIL_UNDERLAY_STYLE} />
       ) : null}
       <img
-        ref={item.width * item.height <= DECODE_AHEAD_MAX_PIXELS ? decodeAhead : undefined}
+        ref={
+          (src || item.kind === 'video') && item.width * item.height <= DECODE_AHEAD_MAX_PIXELS
+            ? decodeAhead
+            : undefined
+        }
         alt=""
         draggable={false}
         height={item.height}
-        src={item.kind === 'video' ? item.thumbnailUrl : item.fullUrl}
+        src={item.kind === 'video' ? item.thumbnailUrl : src}
         style={item.kind === 'video' ? VIDEO_POSTER_STYLE : IMAGE_STYLE}
         width={item.width}
-        onError={handleSettled}
+        onError={handleError}
         onLoad={handleSettled}
       />
     </FittedFrame>

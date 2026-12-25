@@ -127,6 +127,9 @@ Inpainting variant वाले SDXL models अपने-आप पहचान�
 
 ## LoRAs और embeddings
 
+- **पारदर्शी PNG** के लिए [LayerDiffuse v1](https://huggingface.co/LayerDiffusion/layerdiffusion-v1) से `layer_xl_transparent_attn.safetensors` या `layer_xl_transparent_conv.safetensors` इंस्टॉल करें। **Guidance** में इसे LoRA के रूप में चालू करें, PiD और SDXL Refiner बंद करें और **Layer Diffusion · RGBA** चालू करें। पहली बार पारदर्शिता डिकोडर डाउनलोड होगा। सामान्य इमेज के लिए LoRA और पारदर्शिता दोनों बंद करें। Canvas पर पारदर्शी डिकोडिंग केवल टेक्स्ट से इमेज या इमेज से इमेज बनाने के लिए इस्तेमाल करें। इनपेंटिंग और आउटपेंटिंग में नया अल्फ़ा चैनल बदल जाता है।
+- **Generate → ControlNet** में कंट्रोल इमेज चुनें, अपलोड करें या गैलरी से खींचें। Canny और Depth अपने मैप गैलरी में सहेजते हैं। हर अडैप्टर का वेट और स्टेप रेंज अलग से तय करें।
+- **ADetailer** SD 1.5 और SDXL के साथ Generate और Canvas में पहचाने गए हिस्सों को सुधारता है। चेहरे या हाथ चुनें या Grounding DINO और SAM 2 के लिए वस्तु का वर्णन करें। पहली बार इस्तेमाल पर डिटेक्टर डाउनलोड होते हैं। अधिकतम तीन पास में हर पास स्कोर के क्रम में चार हिस्सों तक को सुधारता है। कुछ न मिलने पर इमेज नहीं बदलती। पारदर्शी आउटपुट में ये पास नहीं चलते।
 - SDXL के लिए **LoRAs**, LyCORIS variants समेत, supported हैं। उन्हें Generate पैनल के LoRA सेक्शन में
   जोड़ें। किसी दूसरी model family के लिए बने LoRAs लागू नहीं होते।
 - SDXL के लिए **Textual-inversion embeddings** positive और negative prompts में supported हैं। अपने इंस्टॉल किए गए compatible embeddings

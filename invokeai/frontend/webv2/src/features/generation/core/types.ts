@@ -2,8 +2,10 @@ import type { ComponentSlotDefinition } from '@features/generation/core/componen
 import type { BackendGraphContract, GraphContract } from '@features/generation/core/contracts';
 import type { DynamicPromptsSeedBehaviour } from '@features/generation/core/dynamicPrompts';
 import type { PromptTemplateSnapshot } from '@features/generation/core/promptTemplates';
-import type { ModelRole } from '@features/models';
+import type { ModelConfig, ModelRole } from '@features/models';
 import type { SeedMode } from '@platform/core/seed';
+
+import type { ControlAdapterKind } from './canvas/controlValidation';
 
 export type ModelIdentifierConfig = {
   key: string;
@@ -270,6 +272,9 @@ export interface GenerateSettings extends ComponentSlotSettings {
   vaePrecision: VaePrecision;
   loras: GenerateLora[];
   referenceImages: GenerateReferenceImage[];
+  controls?: GenerateControl[];
+  adetailer?: DetailerPass[];
+  layerDiffusionEnabled?: boolean;
   /** Off skips the adapter on the canvas and keeps the selected model and weight. */
   animaInpaintAdapterEnabled: boolean;
   animaInpaintAdapterWeight: number;
@@ -375,4 +380,55 @@ export interface CompiledGenerateGraph {
   negativePromptNodeId: string;
   positivePromptNodeId: string;
   seedNodeId: string;
+}
+
+/** A resolved control-adapter model identifier (the backend model field shape). */
+export interface ControlModelIdentifier {
+  key: string;
+  hash?: string;
+  name: string;
+  base: string;
+  type: string;
+}
+
+/** One control layer's fully-resolved graph contribution (invalid layers filtered out first). */
+export interface ControlLayerGraphInput {
+  /** The document layer id (used to mint deterministic node ids). */
+  id: string;
+  /** The uploaded per-layer composite image name. */
+  imageName: string;
+  kind: ControlAdapterKind;
+  /** The resolved control-adapter model identifier (never null here). */
+  model: ControlModelIdentifier;
+  weight: number;
+  beginEndStepPct: [number, number];
+  controlMode: 'balanced' | 'more_prompt' | 'more_control' | 'unbalanced' | null;
+  /** The resolved model's `cond_in_channels`; required to validate an Anima ControlNet-LLLite layer. */
+  modelCondInChannels?: number | null;
+  /**
+   * The resolved model's `control_architecture` (Qwen-Image ControlNets). `instantx_union` takes the control image
+   * only; a Fun union, or a record written before the field existed, also takes the inpainted region.
+   */
+  modelControlArchitecture?: ModelConfig['control_architecture'] | null;
+  /** FLUX InstantX Union only: the mode for the layer's control type; other models and bases ignore it. */
+  instantxControlMode?: number | null;
+}
+
+export type GenerateControl = ControlLayerGraphInput & {
+  isEnabled: boolean;
+  original?: { imageName: string };
+};
+
+export interface DetailerPass {
+  /** MOSS-Image only. Omitted passes use the generation model. */
+  externalModel?: MainModelConfig;
+  detector: 'face' | 'hand' | 'grounding_dino';
+  target: string;
+  detailPrompt: string;
+  resolution: 512 | 768 | 1024;
+  confidence: number;
+  strength: number;
+  maxDetections: number;
+  padding: number;
+  isEnabled: boolean;
 }

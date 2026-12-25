@@ -1,6 +1,8 @@
 """LTX-2 model loader: one generation is assembled from up to three records."""
 
-from typing import Optional
+from typing import Any, Optional
+
+from pydantic import model_validator
 
 from invokeai.app.invocations.baseinvocation import (
     BaseInvocation,
@@ -44,6 +46,10 @@ class LTX2ModelLoaderOutput(BaseInvocationOutput):
         description=FieldDescriptions.ltx2_latent_upsampler, title="Latent Upsampler"
     )
 
+    temporal_latent_upsampler: LTX2LatentUpsamplerField = OutputField(
+        description="x2 temporal latent upscaler for LTX-2.5.", title="Temporal Latent Upsampler"
+    )
+
     # Echoed so a graph can record what it ran with. The inputs are all Direct (base-filtered
     # pickers), so nothing upstream could be read instead, and a literal re-typed into a metadata
     # node would go stale the first time a user changed the model.
@@ -55,13 +61,30 @@ class LTX2ModelLoaderOutput(BaseInvocationOutput):
         description="The Gemma-4 encoder that was loaded.", title="Text Encoder"
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _restore_temporal_upsampler(cls, data: Any) -> Any:
+        # Saved graph results before loader 1.3 have only the spatial slot. Both live
+        # in the same component folder, which can differ from the main checkpoint.
+        if isinstance(data, dict) and "temporal_latent_upsampler" not in data and "latent_upsampler" in data:
+            spatial = LTX2LatentUpsamplerField.model_validate(data["latent_upsampler"])
+            return {
+                **data,
+                "temporal_latent_upsampler": LTX2LatentUpsamplerField(
+                    latent_upsampler=spatial.latent_upsampler.model_copy(
+                        update={"submodel_type": SubModelType.TemporalLatentUpsampler}
+                    )
+                ),
+            }
+        return data
+
 
 @invocation(
     "ltx2_model_loader",
     title="Main Model - LTX-2",
     tags=["model", "ltx", "ltx2", "video"],
     category="model",
-    version="1.2.0",
+    version="1.3.0",
     classification=Classification.Prototype,
 )
 class LTX2ModelLoaderInvocation(BaseInvocation):
@@ -148,6 +171,9 @@ class LTX2ModelLoaderInvocation(BaseInvocation):
             vocoder=LTX2VocoderField(vocoder=components.model_copy(update={"submodel_type": SubModelType.Vocoder})),
             latent_upsampler=LTX2LatentUpsamplerField(
                 latent_upsampler=components.model_copy(update={"submodel_type": SubModelType.LatentUpsampler})
+            ),
+            temporal_latent_upsampler=LTX2LatentUpsamplerField(
+                latent_upsampler=components.model_copy(update={"submodel_type": SubModelType.TemporalLatentUpsampler})
             ),
             model=self.model,
             component_source=self.component_source,

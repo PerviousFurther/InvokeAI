@@ -378,8 +378,10 @@ export const resolveInvocationRouteInput = (
     validationReasons.push(...getGenerateSnapshotValidationReasons(input.generateValues, models));
   }
 
+  let producesVideo = sourceId === 'video';
   if (sourceId === 'upscale') {
     const values = normalizeUpscaleWidgetValues(input.upscaleValues);
+    producesVideo = Boolean(values?.inputVideo);
 
     validationReasons.push(
       ...(values ? getUpscaleValidationReasons(values, models) : ['Upscale settings are incomplete.'])
@@ -424,7 +426,7 @@ export const resolveInvocationRouteInput = (
 
   const sourceValid = validationReasons.length === 0;
   // Canvas staging accepts images only; video routes must target Gallery or their outputs would be unreachable.
-  const destinationCompatible = !(sourceId === 'video' && destination === 'canvas');
+  const destinationCompatible = !(producesVideo && destination === 'canvas');
   const destinationAvailable = isResultDestinationAvailable(destination);
   const destinationValid = destinationAvailable && destinationCompatible;
 

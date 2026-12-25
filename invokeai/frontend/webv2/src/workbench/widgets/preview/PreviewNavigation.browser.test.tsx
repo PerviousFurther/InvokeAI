@@ -1207,6 +1207,16 @@ describe('preview keyboard navigation boundary', () => {
     );
   });
 
+  it('copies the current saved image from Preview and follows keyboard navigation', async () => {
+    const copyImage = vi.fn<ImageActions['copyImage']>();
+    mocks.imageActions = createItemMenuActions({ copyImage });
+    await render();
+    await pressArrow('ArrowRight');
+    await commitLastSelection();
+    await act(() => userEvent.keyboard('{Control>}c{/Control}'));
+    expect(copyImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ imageName: 'oldest' }));
+  });
+
   it('handles one arrow press as exactly one selection and claims the key', async () => {
     await render();
     const event = await pressArrow('ArrowRight');
@@ -2214,6 +2224,36 @@ describe('preview image recovery', () => {
     stopThumbnailRoute: () => Promise<void>;
   };
   const shownImage = () => host?.querySelector<HTMLImageElement>('img[alt="newest"]') ?? null;
+
+  it('shares neighbor reads with the stage and reuses the original after remounting Preview', async () => {
+    accountLifecycle.activate('preview-reader');
+    const originals = mocks.recentImages.map((item) => ({
+      ...item,
+      boardId: 'none',
+      imageUrl: new URL(`/api/v1/images/i/${item.imageName}/full`, location.href).href,
+    }));
+    const urls = originals.map((item) => item.imageUrl);
+    const page = mocks.galleryItemPages[0]!;
+    mocks.galleryItemPages = [
+      { ...page, items: page.items.map((item, index) => ({ ...item, fullUrl: urls[index]! })) },
+    ];
+    setGalleryValues({ recentImages: originals, selectedImage: originals[0] });
+    await imageRouteCommands.startThumbnailRoute(urls, { failures: 0 });
+    try {
+      await render();
+      await expect.poll(() => shownImage()?.naturalWidth).toBe(64);
+      await expect.poll(async () => (await imageRouteCommands.getThumbnailRequests()).urls).toHaveLength(2);
+      await pressArrow('ArrowRight');
+      await commitLastSelection();
+      await expect.poll(() => host?.querySelector<HTMLImageElement>('img[alt="oldest"]')?.naturalWidth).toBe(64);
+      setGalleryValues({ selectedImage: originals[0], selectedImageName: 'newest' });
+      await render();
+      await expect.poll(() => shownImage()?.naturalWidth).toBe(64);
+      expect((await imageRouteCommands.getThumbnailRequests()).urls.sort()).toEqual([...urls].sort());
+    } finally {
+      await imageRouteCommands.stopThumbnailRoute();
+    }
+  });
 
   it('reloads the full image an image move refused once the move ends', async () => {
     accountLifecycle.activate('preview-image-recovery');

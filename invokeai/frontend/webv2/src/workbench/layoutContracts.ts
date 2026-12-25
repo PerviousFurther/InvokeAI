@@ -49,6 +49,7 @@ export interface WidgetRegionState {
    * Ids not currently placed are inert — a widget re-enabled later keeps its side. */
   alignEndInstanceIds?: WidgetInstanceId[];
   isCollapsed: boolean;
+  /** On the side rails, zero follows the viewport until the divider is resized. */
   sizePx: number;
 }
 

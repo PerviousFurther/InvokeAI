@@ -9,7 +9,7 @@ const MANIFEST = self.__SW_MANIFEST__;
 const SHELL_CACHE = `invokeai-shell-${MANIFEST.version}`;
 const ASSET_CACHE = 'invokeai-assets';
 const RUNTIME_CACHE = 'invokeai-runtime';
-const MEDIA_CACHE = 'invokeai-media';
+const MEDIA_CACHE = 'invokeai-media-public';
 const MEDIA_CACHE_LIMIT = 400;
 
 const INDEX_URL = new URL('index.html', self.registration.scope).href;
@@ -33,6 +33,8 @@ self.addEventListener('activate', (event) => {
           .map((name) => caches.delete(name))
       );
 
+      // Older workers admitted any media response that lacked no-store, including private media.
+      await caches.delete('invokeai-media');
       const assetCache = await caches.open(ASSET_CACHE);
       const cachedRequests = await assetCache.keys();
 
@@ -112,18 +114,33 @@ const respondVersionedLocale = async (request) => {
   return response;
 };
 
+const isPublicImmutableMedia = (response) => {
+  const directives = (response.headers.get('Cache-Control') || '')
+    .toLowerCase()
+    .split(',')
+    .map((part) => part.trim());
+  return (
+    response.status === 200 &&
+    directives.includes('public') &&
+    directives.includes('immutable') &&
+    !directives.some((part) => /^(private|no-store|no-cache)(?:\s*=|$)/.test(part))
+  );
+};
+
 const respondCachedMedia = async (request) => {
   const cache = await caches.open(MEDIA_CACHE);
   const cached = await cache.match(request);
 
   if (cached) {
-    return cached;
+    if (isPublicImmutableMedia(cached)) {
+      return cached;
+    }
+    await cache.delete(request);
   }
 
   const response = await fetch(request);
-  const cacheControl = (response.headers.get('Cache-Control') || '').toLowerCase();
 
-  if (response.status === 200 && !cacheControl.includes('no-store')) {
+  if (isPublicImmutableMedia(response)) {
     const copy = response.clone();
 
     void cache.put(request, copy).then(async () => {
@@ -141,7 +158,7 @@ const respondCachedMedia = async (request) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
 
-  if (request.method !== 'GET' || !request.url.startsWith(self.location.origin)) {
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) {
     return;
   }
 

@@ -8,7 +8,13 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-import { observeBrowserDiagnostics, waitForRenderedMedia, withBrowserNavigation } from './browser-validation.mjs';
+import {
+  openLayoutPresets,
+  layoutPresetItem,
+  observeBrowserDiagnostics,
+  waitForRenderedMedia,
+  withBrowserNavigation,
+} from './browser-validation.mjs';
 import {
   collectCanvasLeaves,
   MOCK_BACKEND_PROFILE_COUNTS,
@@ -213,20 +219,12 @@ const getDocumentVideoName = (project) =>
 
 const workflowRequests = async () => (await fetchJson('/__workflow-requests')).requests;
 
-const presetStrip = (page) => page.getByRole('tablist', { exact: true, name: 'Layout preset' });
-
 const centerViewTrigger = (page, label) => page.getByRole('button', { exact: true, name: `Center view: ${label}` });
 
 const selectLayoutPreset = async (page, preset, centerView) => {
-  const name = new RegExp(`^${preset}(, unsaved changes)?$`);
-  const strip = presetStrip(page);
-  const selected = strip.getByRole('tab', { name, selected: true });
-
-  if ((await selected.count()) === 0) {
-    await strip.getByRole('tab', { name }).click();
-  }
-
-  await selected.waitFor();
+  await openLayoutPresets(page);
+  await layoutPresetItem(page, preset).click();
+  await layoutPresetItem(page, preset).waitFor({ state: 'hidden' });
   await centerViewTrigger(page, centerView).waitFor();
 };
 

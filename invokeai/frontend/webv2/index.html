@@ -43,7 +43,11 @@
           var language = localStorage.getItem('invokeai:v7:webv2:language');
           if (language) {
             var ready = __READY_CONTENT_LANGUAGES__;
-            var effective = ready.includes(language) || ready.includes(language.split('-')[0]) ? language : 'en';
+            var partial = __PARTIAL_CONTENT_LANGUAGES__;
+            var effective =
+              ready.includes(language) || ready.includes(language.split('-')[0]) || partial.includes(language)
+                ? language
+                : 'en';
             root.setAttribute('lang', effective);
             var direction = effective === 'ar' || effective === 'he' ? 'rtl' : 'ltr';
             root.setAttribute('dir', direction);

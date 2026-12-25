@@ -1,4 +1,6 @@
-"""x2 spatial latent upscaling between LTX-2's two generation stages."""
+"""LTX-2 spatial and temporal latent upscaling."""
+
+from typing import ClassVar
 
 import torch
 
@@ -14,7 +16,7 @@ from invokeai.app.invocations.model import LTX2LatentUpsamplerField, VAEField
 from invokeai.app.services.shared.invocation_context import InvocationContext
 from invokeai.backend.ltx2.constants import LTX2_LATENT_CHANNELS, LTX2_SPATIAL_COMPRESSION, LTX2_TEMPORAL_COMPRESSION
 from invokeai.backend.ltx2.packing import denormalize_video_latents, normalize_video_latents
-from invokeai.backend.model_manager.taxonomy import BaseModelType
+from invokeai.backend.model_manager.taxonomy import BaseModelType, SubModelType
 from invokeai.backend.util.cancel_hooks import cancel_before_forward
 from invokeai.backend.util.devices import TorchDevice
 
@@ -23,7 +25,7 @@ from invokeai.backend.util.devices import TorchDevice
 class LTX2LatentUpsampleOutput(BaseInvocationOutput):
     """The upscaled clip, with the pixel geometry the refine pass runs at."""
 
-    latents: LatentsField = OutputField(description="Upscaled video latents [1, 128, T_lat, 2h, 2w].")
+    latents: LatentsField = OutputField(description="Upscaled video latents [1, 128, T_lat, h, w].")
     # Declared rather than taken from `LatentsOutput.build`, which reads `size()[3]` and `size()[2]`
     # as width and height at SD's factor of 8. That is right for a 4D image latent and wrong twice
     # over for a 5D video one, where those axes are the latent height and the frame count: a
@@ -54,6 +56,8 @@ class LTX2LatentUpsampleInvocation(BaseInvocation):
     are read, never its encoder or decoder, and it is never moved to the compute device.
     """
 
+    _temporal: ClassVar[bool] = False
+
     video_latents: LatentsField = InputField(
         description="Video latents [1, 128, T_lat, H/32, W/32] from the base pass.",
         input=Input.Connection,
@@ -78,6 +82,12 @@ class LTX2LatentUpsampleInvocation(BaseInvocation):
                 f"got {tuple(latents.shape)}."
             )
 
+        submodel = self.latent_upsampler.latent_upsampler.submodel_type
+        if self._temporal and submodel is not SubModelType.TemporalLatentUpsampler:
+            raise ValueError("Connect the LTX-2 loader's temporal latent upsampler.")
+        if not self._temporal and submodel is SubModelType.TemporalLatentUpsampler:
+            raise ValueError("Connect the LTX-2 loader's spatial latent upsampler.")
+
         vae_info = context.models.load(self.vae.vae)
         if vae_info.config.base is not BaseModelType.LTX2:
             raise ValueError(f"Expected an LTX-2 video VAE; got a {vae_info.config.base.value} one.")
@@ -93,10 +103,14 @@ class LTX2LatentUpsampleInvocation(BaseInvocation):
 
         upsampler_info = context.models.load(self.latent_upsampler.latent_upsampler)
         device = TorchDevice.choose_torch_device()
+        # Keep the spatial reservation as a conservative bound for the narrower temporal
+        # network (512 rather than 1024 channels and less than 2x rather than 4x output).
         working_memory = _estimate_upsample_working_memory(latents.shape)
 
         with upsampler_info.model_on_device(working_mem_bytes=working_memory) as (_, upsampler):
-            context.util.signal_progress("Upscaling LTX-2 latents for the refine pass")
+            context.util.signal_progress(
+                "Interpolating LTX-2 frames" if self._temporal else "Upscaling LTX-2 latents for the refine pass"
+            )
             # One poll per unit of work rather than one at the end: at the largest canvas this is a
             # multi-minute call, and it sits between two denoise passes that are themselves
             # cancellable, so a cancel here would otherwise be the only unresponsive stretch. The
@@ -130,6 +144,25 @@ class LTX2LatentUpsampleInvocation(BaseInvocation):
             height=latent_height * LTX2_SPATIAL_COMPRESSION,
             num_frames=(latent_frames - 1) * LTX2_TEMPORAL_COMPRESSION + 1,
         )
+
+
+@invocation(
+    "ltx2_temporal_latent_upsample",
+    title="Double Frame Rate - LTX-2.5",
+    tags=["ltx", "ltx2", "video", "latents", "upscale"],
+    category="latents",
+    version="1.0.0",
+    classification=Classification.Prototype,
+)
+class LTX2TemporalLatentUpsampleInvocation(LTX2LatentUpsampleInvocation):
+    """Interpolate between consecutive video frames. Decode at twice the input fps with the original audio."""
+
+    _temporal: ClassVar[bool] = True
+    latent_upsampler: LTX2LatentUpsamplerField = InputField(
+        description="Temporal upsampler from the LTX-2.5 components.",
+        input=Input.Connection,
+        title="Temporal Latent Upsampler",
+    )
 
 
 # The network is a fixed stack of 3D residual blocks at `mid_channels` 1024 with no attention, so

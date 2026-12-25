@@ -5,7 +5,7 @@ import type {
   QueueResultImage,
   QueueResultImageOptions,
   QueueResultVideo,
-  QueueResultVideoOptions,
+  QueueResultReader,
 } from '@features/queue/core/types';
 
 import { buildQueueWorkflowBatchPlan, planGenerateSubmissionBatch } from '@features/queue/core/promptBatch';
@@ -209,7 +209,7 @@ export const enqueueUtility = async (request: {
   }
 };
 
-const getResultImageNames = (queueItem: QueueServerItemDTO, options?: QueueResultImageOptions): string[] => {
+const getResultNames = (queueItem: QueueServerItemDTO, options?: QueueResultImageOptions) => {
   const results = queueItem.session?.results ?? {};
   const preparedSourceMapping = queueItem.session?.prepared_source_mapping ?? {};
   const resultValues = options?.resultNodeIds
@@ -219,10 +219,15 @@ const getResultImageNames = (queueItem: QueueServerItemDTO, options?: QueueResul
     : Object.values(results);
 
   const imageNames = new Set<string>();
+  const videoNames = new Set<string>();
   for (const result of resultValues) {
     addOutputImageNames(result, imageNames);
+    const videoName = getOutputVideoName(result);
+    if (videoName) {
+      videoNames.add(videoName);
+    }
   }
-  return [...imageNames];
+  return { imageNames: [...imageNames], videoNames: [...videoNames] };
 };
 
 /** VideoOutput shape: `{ video: { video_name }, width, height, ... }`. */
@@ -330,47 +335,6 @@ const getResultImage = async (
   }
 };
 
-export const getResultImages = async (
-  itemId: number,
-  sourceQueueItemId: string,
-  queuedAt: string,
-  options?: QueueResultImageOptions
-): Promise<QueueResultImage[]> => {
-  const owner = captureAccountScope();
-  const item = await getQueueItem(itemId, owner.signal);
-
-  assertAccountScopeCurrent(owner);
-  const images = await mapWithConcurrency(
-    getResultImageNames(item, options),
-    8,
-    (imageName) => getResultImage(imageName, queuedAt, sourceQueueItemId, itemId, owner.signal),
-    { signal: owner.signal }
-  );
-
-  assertAccountScopeCurrent(owner);
-  return images.filter((image): image is QueueResultImage => image !== null);
-};
-
-const collectResultVideoNames = (queueItem: QueueServerItemDTO, options?: QueueResultImageOptions): string[] => {
-  const videoNames = new Set<string>();
-  const results = queueItem.session?.results ?? {};
-  const preparedSourceMapping = queueItem.session?.prepared_source_mapping ?? {};
-  const resultValues = options?.resultNodeIds
-    ? Object.entries(results)
-        .filter(([nodeId]) => options.resultNodeIds?.includes(preparedSourceMapping[nodeId] ?? nodeId))
-        .map(([, result]) => result)
-    : Object.values(results);
-
-  for (const result of resultValues) {
-    const videoName = getOutputVideoName(result);
-    if (videoName !== undefined) {
-      videoNames.add(videoName);
-    }
-  }
-
-  return [...videoNames];
-};
-
 /**
  * Treat transport errors as non-intermediate for best-effort attachment; gallery listings still hide actual
  * intermediates.
@@ -392,24 +356,105 @@ const isIntermediateVideo = async (videoName: string, signal: AbortSignal): Prom
   }
 };
 
-/** Fetch result video names; hydrate DTOs only when filtering intermediates requires their flags. */
-export const getResultVideoNames = async (itemId: number, options?: QueueResultVideoOptions): Promise<string[]> => {
+// Keep only projections, never the session graphs. Failures must be retryable by final routing.
+const boundedReads = <T>() => {
+  const reads = new Map<string, Promise<T>>();
+  return (key: string, load: () => Promise<T>) => {
+    const existing = reads.get(key);
+    if (existing) {
+      return existing;
+    }
+    if (reads.size >= 128) {
+      reads.delete(reads.keys().next().value!);
+    }
+    const pending = load();
+    reads.set(key, pending);
+    const forget = () => {
+      if (reads.get(key) === pending) {
+        reads.delete(key);
+      }
+    };
+    void pending.then((value) => {
+      // A speculative image read can race the record becoming available.
+      if (value === null) {
+        forget();
+      }
+    }, forget);
+    return pending;
+  };
+};
+
+/** One local attempt owns the terminal results shared by live delivery and run settlement. */
+export const createResultReader = (): QueueResultReader => {
   const owner = captureAccountScope();
-  const item = await getQueueItem(itemId, owner.signal);
-
-  assertAccountScopeCurrent(owner);
-  const videoNames = collectResultVideoNames(item, options);
-
-  if (!options?.excludeIntermediate || videoNames.length === 0) {
-    return videoNames;
-  }
-
-  const intermediateFlags = await mapWithConcurrency(videoNames, 8, (name) => isIntermediateVideo(name, owner.signal), {
-    signal: owner.signal,
-  });
-
-  assertAccountScopeCurrent(owner);
-  return videoNames.filter((_, index) => !intermediateFlags[index]);
+  const names = boundedReads<ReturnType<typeof getResultNames>>();
+  const images = boundedReads<QueueResultImage | null>();
+  const readNames = (itemId: number, options?: QueueResultImageOptions) =>
+    names(JSON.stringify([itemId, options?.resultNodeIds]), async () => {
+      assertAccountScopeCurrent(owner);
+      const item = await getQueueItem(itemId, owner.signal);
+      assertAccountScopeCurrent(owner);
+      return getResultNames(item, options);
+    });
+  const readImage = (itemId: number, name: string, sourceQueueItemId: string, queuedAt: string) =>
+    images(JSON.stringify([itemId, name]), () =>
+      getResultImage(name, queuedAt, sourceQueueItemId, itemId, owner.signal)
+    );
+  return {
+    preloadImage: async (itemId, name, sourceQueueItemId, queuedAt) => {
+      assertAccountScopeCurrent(owner);
+      const path = `/api/v1/images/i/${encodeURIComponent(name)}`;
+      const signal = AbortSignal.any([owner.signal, AbortSignal.timeout(30_000)]);
+      const downloads = ['thumbnail', 'full'].map(
+        (size) =>
+          new Promise<void>((resolve) => {
+            const image = new Image();
+            const finish = () => {
+              image.onload = image.onerror = null;
+              signal.removeEventListener('abort', cancel);
+              resolve();
+            };
+            const cancel = () => {
+              image.removeAttribute('src');
+              finish();
+            };
+            signal.addEventListener('abort', cancel, { once: true });
+            image.onload = image.onerror = finish;
+            image.src = absolutizeApiUrl(`${path}/${size}`);
+          })
+      );
+      await Promise.allSettled([...downloads, readImage(itemId, name, sourceQueueItemId, queuedAt)]);
+    },
+    getResultImages: async (itemId, sourceQueueItemId, queuedAt, options) => {
+      const { imageNames } = await readNames(itemId, options);
+      assertAccountScopeCurrent(owner);
+      const result = await mapWithConcurrency(
+        imageNames,
+        8,
+        (name) => readImage(itemId, name, sourceQueueItemId, queuedAt),
+        { signal: owner.signal }
+      );
+      assertAccountScopeCurrent(owner);
+      return result.filter((image): image is QueueResultImage => image !== null);
+    },
+    getResultVideoNames: async (itemId, options) => {
+      const { videoNames } = await readNames(itemId, options);
+      assertAccountScopeCurrent(owner);
+      if (!options?.excludeIntermediate || !videoNames.length) {
+        return videoNames;
+      }
+      const intermediateFlags = await mapWithConcurrency(
+        videoNames,
+        8,
+        (name) => isIntermediateVideo(name, owner.signal),
+        {
+          signal: owner.signal,
+        }
+      );
+      assertAccountScopeCurrent(owner);
+      return videoNames.filter((_, index) => !intermediateFlags[index]);
+    },
+  };
 };
 
 const getResultVideo = async (

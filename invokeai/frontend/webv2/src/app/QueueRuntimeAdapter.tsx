@@ -70,7 +70,7 @@ export const QueueRuntimeAdapter = () => {
             const { galleryOrganization } = await import('@features/gallery');
 
             assertAccountScopeCurrent(owner);
-            await galleryOrganization.addToBoard(boardId, imageNames, owner.signal);
+            await galleryOrganization.addToBoard(boardId, imageNames, owner.signal, true);
             assertAccountScopeCurrent(owner);
           },
           addVideosToGalleryBoard: async (boardId, videoNames) => {

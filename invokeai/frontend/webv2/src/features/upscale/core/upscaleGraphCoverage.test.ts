@@ -68,6 +68,13 @@ describe('upscale graph coverage', () => {
         return graph;
       }),
       ...compileModelOnlyGraphs(),
+      compileModelOnlyUpscaleGraph({
+        destination: 'gallery',
+        video: { width: 320, height: 180, video_name: 'source.mp4' },
+        scale: 4,
+        sourceMetadata: null,
+        upscaleModel: { base: 'any', key: 'model', name: 'Video upscaler', type: 'spandrel_image_to_image' },
+      }).backendGraph,
     ];
 
     graphs.forEach((graph) => recorder.record(graph));

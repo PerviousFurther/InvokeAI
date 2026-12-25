@@ -13,6 +13,7 @@ import type {
 } from './types';
 
 import { getDefaultGenerateSettings, type SupportedGenerateBase } from './baseGenerationPolicies';
+import { compile as compileCanvas } from './canvas/compileCanvasGraph.testing';
 import {
   buildImageToImagePipeline,
   compileGenerateGraph,
@@ -1434,6 +1435,116 @@ describe('MOSS-Image graphs', () => {
     name: 'MOSS-Image Base',
     type: 'main',
   };
+  const pass = {
+    detector: 'face' as const,
+    isEnabled: true,
+    target: 'face',
+    detailPrompt: '',
+    maxDetections: 2,
+    confidence: 0.36,
+    resolution: 768 as const,
+    padding: 48,
+    strength: 0.4,
+  };
+
+  it('refines MOSS targets with their own seed, matching latent space, masking and uncond skips', () => {
+    const graph = compile(mossDiffusers, {
+      adetailer: [pass],
+      cfgScale: 2.5,
+      steps: 24,
+      mossImageUncondSkipLayers: [4, 21],
+      loras: [
+        { isEnabled: true, weight: 0.5, model: { base: 'moss-image', type: 'lora', name: 'Portrait', key: 'style' } },
+      ],
+    });
+    const denoise = graph.nodes.detailer_0_denoise_latents;
+    expect(denoise).toMatchObject({
+      type: 'moss_image_denoise',
+      height: 768,
+      width: 768,
+      cfg_scale: 2.5,
+      steps: 24,
+      uncond_skip_layers: [4, 21],
+    });
+    expect(denoise.denoising_start).toBeCloseTo(0.167447);
+    const transformer = getEdge(graph, denoise.id, 'transformer')!.source.node_id;
+    expect(graph.nodes[transformer].type).toBe('moss_image_lora_collection_loader');
+    expect(getEdge(graph, denoise.id, 'seed')?.source).toEqual({ node_id: 'detailer_0_crop', field: 'seed' });
+    expect(getEdge(graph, denoise.id, 'latents')?.source.node_id).toBe('detailer_0_encode');
+    expect(getEdge(graph, denoise.id, 'denoise_mask')?.source.node_id).toBe('detailer_0_mask');
+    expect(getEdge(graph, 'detailer_0_mask', 'mask')?.source.node_id).toBe('detailer_0_crop');
+    expect(getEdge(graph, 'detailer_0_mask', 'image')).toBeUndefined();
+    expect(graph.nodes.detailer_0_encode.type).toBe('flux2_vae_encode');
+    expect(graph.nodes.detailer_0_encode).not.toHaveProperty('fp32');
+    expect(graph.nodes.detailer_0_result.type).toBe('flux2_vae_decode');
+    for (const id of [denoise.id, 'detailer_0_encode', 'detailer_0_result']) {
+      expect(getEdge(graph, id, 'vae')?.source).toEqual({ node_id: 'detailer_0_model_loader', field: 'vae' });
+    }
+    expect(getEdge(graph, 'detailer_0_pos_cond', 'prompt')?.source.node_id).toBe('positive_prompt');
+    expect(getEdge(graph, 'detailer_0_neg_cond', 'prompt')?.source.node_id).toBe('negative_prompt');
+    expect(getEdge(graph, denoise.id, 'negative_conditioning')?.source.node_id).toBe('detailer_0_neg_cond');
+  });
+
+  it('uses the MOSS layout caption or a pass prompt in Canvas before paste-back', () => {
+    const positivePrompt = JSON.stringify({
+      summary: { caption: 'studio portrait' },
+      items: [{ bbox: [0, 0, 500, 700], caption: 'background' }],
+    });
+    const { backendGraph: graph } = compileCanvas(mossDiffusers, 'inpaint', {
+      settings: { positivePrompt, cfgScale: 1, adetailer: [pass, { ...pass, detailPrompt: 'eyelashes' }] },
+    });
+    expect(graph.nodes.detailer_0_positive_prompt.value).toBe('studio portrait');
+    expect(graph.nodes.detailer_1_positive_prompt.value).toBe('eyelashes');
+    expect(graph.nodes.detailer_0_neg_cond).toBeUndefined();
+    expect(getEdge(graph, 'detailer_1_pos_cond', 'prompt')?.source.node_id).toBe('detailer_1_positive_prompt');
+    expect(getEdge(graph, 'detailer_1_detect', 'image')?.source.node_id).toBe('detailer_0_final');
+    expect(getEdge(graph, 'canvas_l2i', 'image')?.source.node_id).toBe('detailer_1_final');
+    expect(graph.nodes.canvas_output.type).toBe('invokeai_img_blend');
+  });
+
+  it.each([sd1Model, sdxlModel])(
+    'isolates an external $base pass from MOSS tuning and records the model used',
+    (sd) => {
+      const externalModel = { ...sd, format: 'diffusers', variant: 'inpaint', hash: 'detail-hash' };
+      const defaults = getDefaultGenerateSettings(externalModel);
+      const graph = compile(mossDiffusers, {
+        steps: 73,
+        cfgScale: 3.75,
+        vaePrecision: 'fp16',
+        adetailer: [{ ...pass, externalModel, detailPrompt: 'face' }],
+        loras: [
+          { isEnabled: true, weight: 0.5, model: { base: 'moss-image', type: 'lora', name: 'Portrait', key: 'style' } },
+        ],
+      });
+      expect(graph.nodes.detailer_0_model_loader.model).toMatchObject(externalModel);
+      expect(graph.nodes.detailer_0_denoise_latents).toMatchObject({
+        type: 'denoise_latents',
+        steps: defaults.steps,
+        cfg_scale: defaults.cfgScale,
+        scheduler: defaults.scheduler,
+        denoising_start: 0.6,
+      });
+      expect(graph.nodes.detailer_0_encode).toMatchObject({ type: 'i2l', fp32: true });
+      expect(graph.nodes.detailer_0_result.type).toBe('l2i');
+      expect(getEdge(graph, 'detailer_0_mask', 'image')?.source.node_id).toBe('detailer_0_crop');
+      expect(getEdge(graph, 'detailer_0_noise', 'seed')?.source).toEqual({ node_id: 'detailer_0_crop', field: 'seed' });
+      expect(getEdge(graph, 'detailer_0_denoise_latents', 'unet')?.source.node_id).toBe('detailer_0_model_loader');
+      const metadata = getNodeByType(graph, 'core_metadata')!;
+      expect(metadata.model).toMatchObject({ key: mossDiffusers.key });
+      expect(metadata.steps).toBe(73);
+      expect(JSON.parse(String(metadata.adetailer))).toMatchObject([{ externalModel }]);
+    }
+  );
+
+  it('rejects a stale external picker on any base without compiling a main-model fallback', () => {
+    const settings = {
+      adetailer: [{ ...pass, externalModel: { ...sdxlModel, format: 'diffusers', components_only: true } }],
+    };
+    expect(() => compile(mossDiffusers, settings)).toThrow(/Choose an installed detail model/);
+    expect(() => compileCanvas(mossDiffusers, 'img2img', { settings })).toThrow(/Choose an installed detail model/);
+    expect(() => compile(sd1Model, settings)).toThrow(/Choose an installed detail model/);
+  });
+
   it('builds a Diffusers pipeline graph that conditions without a collector and decodes as FLUX.2', () => {
     const graph = compile(mossDiffusers);
 
@@ -1808,5 +1919,202 @@ describe('output filters', () => {
 
     expect(getNodeByType(graph, 'img_nsfw')).toBeUndefined();
     expect(getNodeByType(graph, 'img_watermark')).toBeUndefined();
+  });
+});
+
+it('requires a detected LayerDiffuse adapter and the standard SDXL VAE path', () => {
+  const settings: Partial<GenerateSettings> = {
+    layerDiffusionEnabled: true,
+    loras: [
+      {
+        model: { key: 'transparent', base: 'sdxl', type: 'lora', name: 'layer_xl_transparent_attn' },
+        weight: 1,
+        isEnabled: true,
+      },
+    ],
+  };
+  expect(() => compile(sdxlModel, settings)).toThrow(/LayerDiffuse SDXL LoRA/);
+  settings.loras![0]!.model.layer_diffusion = true;
+  const graph = compile(sdxlModel, settings);
+  expect(graph.nodes.canvas_output.type).toBe('layer_diffusion_l2i');
+  expect(getEdge(graph, 'canvas_output', 'latents')?.source).toEqual(
+    getEdge(graph, 'layer_diffusion_rgb', 'latents')?.source
+  );
+  expect(() =>
+    compile(sdxlModel, {
+      ...settings,
+      refinerModel: { base: 'sdxl-refiner', type: 'main', key: 'refiner', name: 'Refiner' },
+      refinerStart: 0.8,
+    })
+  ).toThrow(/PiD/);
+  const filled = fullyFilledSettingsFor('sdxl', { label: 'sdxl', overrides: { format: 'diffusers' } });
+  expect(() => compile(filled.model, { ...filled.settings, ...settings })).toThrow(/Layer Diffusion/);
+});
+
+it('bounds SAM prompts and chains detailer crops through the untouched fallback frame', () => {
+  const graph = compile(sdxlModel, {
+    adetailer: [
+      {
+        detector: 'grounding_dino',
+        isEnabled: true,
+        confidence: 0.32,
+        detailPrompt: 'iris',
+        target: 'eye',
+        maxDetections: 2,
+        padding: 48,
+        resolution: 768,
+        strength: 0.4,
+      },
+    ],
+  });
+  const regions = getNodeByType(graph, 'detailer_select_regions')!;
+  expect(regions.max_detections).toBe(2);
+  const segment = getNodeByType(graph, 'segment_anything')!;
+  expect(getEdge(graph, segment.id, 'bounding_boxes')?.source.node_id).toBe(regions.id);
+  const loop = getNodeByType(graph, 'for')!;
+  expect(getEdge(graph, 'detailer_0_return', 'loop_linkage')?.type).toBe('loop_linkage');
+  expect(getEdge(graph, loop.id, 'collection')?.source.node_id).toBe(regions.id);
+  expect(getEdge(graph, 'detailer_0_initial', 'value')?.source).toEqual(getEdge(graph, segment.id, 'image')?.source);
+  expect(getEdge(graph, 'detailer_0_crop', 'index')?.source).toEqual({ node_id: loop.id, field: 'index' });
+  expect(getEdge(graph, 'detailer_0_crop', 'segmentation')?.source.node_id).toBe(segment.id);
+  expect(getEdge(graph, 'detailer_0_crop', 'image')?.source).toEqual(
+    getEdge(graph, 'detailer_0_blend', 'image')?.source
+  );
+  expect(getEdge(graph, 'detailer_0_updated', 'value')?.source.node_id).toBe('detailer_0_blend');
+  expect(getEdge(graph, 'detailer_0_return', 'state')?.source.node_id).toBe('detailer_0_updated');
+  expect(getEdge(graph, 'detailer_0_final', 'state')?.source).toEqual({ node_id: loop.id, field: 'final_state' });
+  expect(getEdge(graph, 'canvas_output', 'image')?.source.node_id).toBe('detailer_0_final');
+});
+
+describe('ADetailer across families', () => {
+  const pass = {
+    detector: 'face' as const,
+    isEnabled: true,
+    target: 'face',
+    detailPrompt: '',
+    maxDetections: 2,
+    confidence: 0.3,
+    resolution: 1024 as const,
+    padding: 32,
+    strength: 0.4,
+  };
+  const fluxComponents = { clipEmbedModel: clipEmbed, t5EncoderModel: t5Encoder, vae: fluxVae };
+  const crop = (field: string) => ({ node_id: 'detailer_0_crop', field });
+
+  it.each([
+    {
+      model: fluxModel,
+      overrides: fluxComponents,
+      encode: 'flux_vae_encode',
+      denoise: 'flux_denoise',
+      decode: 'flux_vae_decode',
+    },
+    {
+      model: qwenImageModel,
+      overrides: {},
+      encode: 'qwen_image_i2l',
+      denoise: 'qwen_image_denoise',
+      decode: 'qwen_image_l2i',
+    },
+  ])('refines $model.base crops in its own latent space under the crop keep mask', (family) => {
+    const graph = compile(family.model, { ...family.overrides, adetailer: [pass] });
+    const denoise = graph.nodes.detailer_0_denoise_latents;
+
+    expect(denoise).toMatchObject({ type: family.denoise, height: 1024, width: 1024 });
+    expect(denoise.denoising_start).toBeGreaterThan(0);
+    expect(getEdge(graph, denoise.id, 'seed')?.source).toEqual(crop('seed'));
+    expect(graph.nodes.detailer_0_encode.type).toBe(family.encode);
+    expect(getEdge(graph, 'detailer_0_encode', 'image')?.source).toEqual(crop('image'));
+    expect(getEdge(graph, denoise.id, 'latents')?.source.node_id).toBe('detailer_0_encode');
+    // The crop mask is white where pixels are kept, the denoise mask's own convention, so it is not inverted.
+    expect(graph.nodes.detailer_0_mask.type).toBe('create_denoise_mask');
+    expect(getEdge(graph, 'detailer_0_mask', 'mask')?.source).toEqual(crop('mask'));
+    expect(getEdge(graph, 'detailer_0_mask', 'image')).toBeUndefined();
+    expect(getEdge(graph, denoise.id, 'denoise_mask')?.source.node_id).toBe('detailer_0_mask');
+    for (const id of ['detailer_0_encode', 'detailer_0_mask', 'detailer_0_result']) {
+      expect(getEdge(graph, id, 'vae')?.source).toEqual({ node_id: 'detailer_0_model_loader', field: 'vae' });
+    }
+    expect(graph.nodes.detailer_0_model_loader.model).toMatchObject({ key: family.model.key });
+    expect(graph.nodes.detailer_0_result.type).toBe(family.decode);
+    expect(getEdge(graph, 'detailer_0_blend', 'refined')?.source.node_id).toBe('detailer_0_result');
+    expect(getEdge(graph, 'detailer_0_pos_cond', 'prompt')?.source.node_id).toBe('positive_prompt');
+    expect(getEdge(graph, 'canvas_output', 'image')?.source.node_id).toBe('detailer_0_final');
+    expect(JSON.parse(String(getNodeByType(graph, 'core_metadata')!.adetailer))).toEqual([pass]);
+  });
+
+  it('runs a Qwen-Image detail pass with the shift and encoder quantization of the main pass', () => {
+    const graph = compile(qwenImageModel, {
+      adetailer: [pass],
+      cfgScale: 4,
+      qwenImageEncoderQuantization: 'nf4',
+      qwenImageShift: 3,
+    });
+
+    expect(graph.nodes.detailer_0_denoise_latents).toMatchObject({ shift: 3 });
+    expect(graph.nodes.detailer_0_pos_cond).toMatchObject({ quantization: 'nf4' });
+    expect(graph.nodes.detailer_0_neg_cond).toMatchObject({ quantization: 'nf4' });
+    const defaults = compile(qwenImageModel, { adetailer: [pass] });
+    expect(defaults.nodes.detailer_0_denoise_latents).not.toHaveProperty('shift');
+    expect(defaults.nodes.detailer_0_pos_cond).not.toHaveProperty('quantization');
+  });
+
+  it('conditions a FLUX Fill pass on the crop and its mask at full strength, without latents', () => {
+    const fluxFill: MainModelConfig = { ...fluxModel, key: 'flux-fill', name: 'FLUX Fill', variant: 'dev_fill' };
+    const { backendGraph: graph } = compileCanvas(fluxFill, 'inpaint', { settings: { adetailer: [pass] } });
+    const denoise = graph.nodes.detailer_0_denoise_latents;
+
+    expect(denoise).toMatchObject({ type: 'flux_denoise', denoising_start: 0 });
+    expect(getEdge(graph, denoise.id, 'latents')).toBeUndefined();
+    expect(getEdge(graph, denoise.id, 'denoise_mask')).toBeUndefined();
+    expect(graph.nodes.detailer_0_encode).toBeUndefined();
+    expect(graph.nodes.detailer_0_mask).toBeUndefined();
+    expect(getEdge(graph, 'detailer_0_fill', 'image')?.source).toEqual(crop('image'));
+    expect(graph.nodes.detailer_0_fill_mask_tensor).toMatchObject({ type: 'image_mask_to_tensor', cutoff: 255 });
+    expect(getEdge(graph, 'detailer_0_fill_mask_tensor', 'image')?.source).toEqual(crop('mask'));
+    expect(getEdge(graph, 'detailer_0_fill', 'mask')?.source.node_id).toBe('detailer_0_fill_mask_tensor');
+    expect(getEdge(graph, denoise.id, 'fill_conditioning')?.source).toEqual({
+      node_id: 'detailer_0_fill',
+      field: 'fill_cond',
+    });
+    expect(getEdge(graph, 'detailer_0_blend', 'mask')?.source).toEqual(crop('mask'));
+    // The Canvas fill and paste-back still own the frame after the detail passes.
+    expect(getEdge(graph, 'canvas_l2i', 'image')?.source.node_id).toBe('detailer_0_final');
+    expect(graph.nodes.flux_fill?.type).toBe('flux_fill');
+  });
+
+  it('refuses enabled passes on a base without detail support instead of dropping them', () => {
+    expect(() => compile(zImageModel, { adetailer: [pass] })).toThrow(/ADetailer does not support Z-Image/);
+    const graph = compile(zImageModel, { adetailer: [{ ...pass, isEnabled: false }] });
+    expect(getNodeByType(graph, 'detailer_prepare_crop')).toBeUndefined();
+  });
+
+  it('refines a FLUX image with a picked SDXL model at its own defaults and records the pick', () => {
+    const externalModel: MainModelConfig = { ...sdxlModel, format: 'diffusers', hash: 'detail-hash' };
+    const defaults = getDefaultGenerateSettings(externalModel);
+    const settings = createSettings(fluxModel, {
+      ...fluxComponents,
+      steps: 41,
+      adetailer: [{ ...pass, externalModel }],
+    });
+    const graph = compileGenerateGraph(settings, fluxModel, 'gallery', {
+      useCpuNoise: true,
+      useNsfwChecker: false,
+      useWatermark: false,
+    }).backendGraph;
+    const denoise = graph.nodes.detailer_0_denoise_latents;
+
+    expect(graph.nodes.detailer_0_model_loader).toMatchObject({ type: 'sdxl_model_loader', model: externalModel });
+    expect(denoise).toMatchObject({ type: 'denoise_latents', steps: defaults.steps, cfg_scale: defaults.cfgScale });
+    expect(getEdge(graph, denoise.id, 'unet')?.source.node_id).toBe('detailer_0_model_loader');
+    expect(graph.nodes.detailer_0_encode.type).toBe('i2l');
+    expect(getEdge(graph, 'detailer_0_encode', 'image')?.source).toEqual(crop('image'));
+    expect(graph.nodes.detailer_0_mask.type).toBe('create_denoise_mask');
+    expect(getEdge(graph, denoise.id, 'denoise_mask')?.source.node_id).toBe('detailer_0_mask');
+    expect(graph.nodes.detailer_0_result.type).toBe('l2i');
+    expect(getEdge(graph, 'detailer_0_blend', 'refined')?.source.node_id).toBe('detailer_0_result');
+    // The main pass still runs on FLUX, and the record names the detail model the pass used.
+    expect(graph.nodes.denoise_latents).toMatchObject({ type: 'flux_denoise', num_steps: 41 });
+    expect(JSON.parse(String(getNodeByType(graph, 'core_metadata')!.adetailer))).toEqual([{ ...pass, externalModel }]);
+    expect(settings.adetailer?.[0]?.externalModel).toBe(externalModel);
   });
 });

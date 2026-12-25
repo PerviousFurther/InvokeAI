@@ -100,7 +100,15 @@ export const ModelFilterMenu = <Field extends ModelSortField>({
             <FilterSubMenu
               icon={ShapesIcon}
               label={t('models.modelType')}
-              summary={typeFilter ? getModelTypeLabel(typeFilter) : isAllTypes ? t('models.allModels') : typeSummary}
+              summary={
+                typeFilter === 'spandrel_image_to_image'
+                  ? t('models.upscaler')
+                  : typeFilter
+                    ? getModelTypeLabel(typeFilter)
+                    : isAllTypes
+                      ? t('models.allModels')
+                      : typeSummary
+              }
             >
               <AllTypesFilterMenuItem
                 isChecked={isAllTypes}
@@ -244,10 +252,11 @@ const TypeFilterMenuItem = memo(function TypeFilterMenuItem({
   typeFilter: ModelTaxonomyType | null;
   onTypeFilterChange: (type: ModelTaxonomyType | null) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <FilterMenuItem
       isChecked={typeFilter === type}
-      label={getModelTypeLabel(type)}
+      label={type === 'spandrel_image_to_image' ? t('models.upscaler') : getModelTypeLabel(type)}
       value={`type-${type}`}
       onSelect={() => onTypeFilterChange(typeFilter === type ? null : type)}
     />

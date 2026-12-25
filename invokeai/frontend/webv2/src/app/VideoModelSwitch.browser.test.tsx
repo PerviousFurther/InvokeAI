@@ -266,6 +266,23 @@ afterEach(async () => {
 });
 
 describe('video model switch confirmation', () => {
+  it('can turn off post-upscaling after the only upscaler goes missing', async () => {
+    await render();
+    await act(() =>
+      store.commands.widgets.patchValues('video', {
+        postUpscaleModel: model('missing', 'any', 'spandrel_image_to_image', 'Upscaler'),
+      })
+    );
+    const toggle = [...host.querySelectorAll('label')].find((label) =>
+      label.textContent?.includes('Upscale after generation')
+    );
+    expect(toggle?.querySelector('input')?.checked).toBe(true);
+    await act(async () => {
+      await userEvent.click(toggle!);
+    });
+    expect(stored().postUpscaleModel).toBeNull();
+  });
+
   it('lists what an incompatible model discards, keeps everything on cancel, and clears exactly that on confirm', async () => {
     await render();
     const before = stored();

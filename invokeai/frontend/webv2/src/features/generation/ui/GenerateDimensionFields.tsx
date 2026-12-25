@@ -375,6 +375,8 @@ export const GenerateDimensionFields = ({
   const { aspectRatioPresets, CanvasRenderSize: CanvasRenderSizeSlot, models, project } = useGenerationUi();
   const settings = useExternalStoreSelector(draft.subscribe, draft.getSnapshot, selectDimensionSettings);
   const secondsPerRun = useGenerationQueueInsights(selectSecondsPerRun);
+  // Measure only at mount so a keyboard opening or a window resize never folds fields during an edit.
+  const [openSizeByDefault] = useState(() => !globalThis.matchMedia?.('(max-height: 800px)').matches);
   const [draftDimensions, setDraftDimensions] = useState<Dimensions | null>(null);
   const modelDefaults = selectedModel ? getDefaultGenerateSettings(selectedModel) : null;
   const dimensions = getGenerationDimensions(selectedModel);
@@ -675,7 +677,7 @@ export const GenerateDimensionFields = ({
             </>
           ) : null,
         ]}
-        defaultOpen
+        defaultOpen={openSizeByDefault}
         isChanged={!isAtModelDefaultSize}
         sectionId="dimensions"
         resetLabel={sizeSectionResetLabel}

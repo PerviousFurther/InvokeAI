@@ -18,6 +18,7 @@ import { compileUpscaleGraph } from '@features/upscale/core/graph';
 import { CASES as UPSCALE_CASES, valuesForCase } from '@features/upscale/core/upscaleGraphCoverage.testing';
 import { describe, expect, it } from 'vitest';
 
+import { readGenerationList } from './imageRecall';
 import {
   canvasRecordCases,
   canvasSettingsOf,
@@ -54,12 +55,12 @@ const EXCLUDED: Readonly<Record<string, string>> = {
 interface GraphCase {
   graph: BackendGraphContract;
   label: string;
-  /** The case's own main model, the only `model` a loader may hold without recording it as a component. */
+  /** The main model outside any externally modelled detail pass. */
   mainKey: string;
   record: Record<string, unknown>;
 }
 
-const isModelIdentifier = (value: unknown): value is { key: string } =>
+const isModelIdentifier = (value: unknown): value is { key: string; base: string; type: string } =>
   typeof value === 'object' &&
   value !== null &&
   ['key', 'base', 'type'].every((field) => typeof (value as Record<string, unknown>)[field] === 'string');
@@ -113,6 +114,13 @@ const buildCases = (): GraphCase[] => {
   return cases;
 };
 
+/** The loader a detail pass's own model gets, for each base the fixtures pick one of. */
+const DETAILER_LOADERS: Readonly<Record<string, string>> = {
+  'moss-image': 'moss_image_model_loader',
+  'sd-1': 'main_model_loader',
+  sdxl: 'sdxl_model_loader',
+};
+
 describe('recorded components', () => {
   let cases: GraphCase[] | undefined;
   const getCases = () => (cases ??= buildCases());
@@ -123,7 +131,24 @@ describe('recorded components', () => {
     const unlisted = new Set<string>();
     const used = new Set<string>();
 
+    const detailerBases = new Set<string>();
     for (const testCase of getCases()) {
+      const detailerLoaders = new Set<string>();
+      for (const [index, pass] of (readGenerationList(testCase.record, 'adetailer') ?? []).entries()) {
+        if (!pass || typeof pass !== 'object' || !('externalModel' in pass)) {
+          continue;
+        }
+        const model = pass.externalModel;
+        if (!isModelIdentifier(model)) {
+          throw new Error(`${testCase.label}: invalid detailer model at pass ${index}`);
+        }
+        const id = `detailer_${index}_model_loader`;
+        const loader = testCase.graph.nodes[id];
+        expect(loader?.model, testCase.label).toEqual(model);
+        expect(loader?.type, testCase.label).toBe(DETAILER_LOADERS[model.base]);
+        detailerBases.add(model.base);
+        detailerLoaders.add(id);
+      }
       for (const node of loaderNodes(testCase)) {
         for (const [field, value] of Object.entries(node)) {
           const slot = `${node.type}.${field}`;
@@ -132,6 +157,9 @@ describe('recorded components', () => {
             continue;
           }
 
+          if (field === 'model' && detailerLoaders.has(node.id)) {
+            continue;
+          }
           if (slot in EXCLUDED) {
             used.add(slot);
           } else if (!(field === 'model' && node.type.endsWith('_model_loader') && value.key === testCase.mainKey)) {
@@ -141,6 +169,7 @@ describe('recorded components', () => {
       }
     }
 
+    expect([...detailerBases].sort()).toEqual(Object.keys(DETAILER_LOADERS).sort());
     expect([...unlisted].sort(), 'model fields neither in RECORDED_COMPONENT_FIELDS nor excluded').toEqual([]);
     expect(
       Object.keys(EXCLUDED).filter((slot) => !used.has(slot)),

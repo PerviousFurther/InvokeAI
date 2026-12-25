@@ -6,7 +6,7 @@ lastUpdated: 2026-12-17
 
 import WorkbenchLayout from '@components/WorkbenchLayout.astro';
 
-La ventana principal de Invoke, el **espacio de trabajo**, se compone de paneles que puedes organizar según la tarea que tengas entre manos. Pon juntas las herramientas que usas a la vez, mueve la galería al lado que prefieras, deja la Preview flotando sobre el lienzo y guarda el resultado como **preset de diseño** para volver a él con un clic.
+La ventana principal de Invoke, el **espacio de trabajo**, se compone de paneles que puedes organizar según la tarea que tengas entre manos. Pon juntas las herramientas que usas a la vez, mueve la galería al lado que prefieras, deja la Preview flotando sobre el lienzo y guarda el resultado como **preset de diseño** para volver a él.
 
 ## Las partes del espacio de trabajo
 
@@ -20,10 +20,10 @@ Pasa el cursor sobre un círculo numerado, o tócalo en una pantalla táctil, pa
 
 | | Parte | Qué hace |
 | --- | --- | --- |
-| 1 | **Menú de la aplicación** | Enlaza al Launchpad, a **Settings** y a la paleta de comandos, y después al grupo **Manage** (Projects, Models, Nodes, Fonts, Users, Queue y **Widgets…**) y a la ayuda. Models, Nodes y Users solo aparecen para las cuentas que pueden gestionarlos. El botón de búsqueda junto al selector de proyectos también abre la paleta de comandos. |
+| 1 | **Menú de la aplicación** | Enlaza al Launchpad, a **Settings** y a la paleta de comandos, y después al grupo **Manage** (Projects, Models, Nodes, Fonts, Users, Layout presets, Queue y **Widgets…**) y a la ayuda. Models, Nodes y Users solo aparecen para las cuentas que pueden gestionarlos. El botón de búsqueda junto al selector de proyectos también abre la paleta de comandos. |
 | 2 | **Selector de proyectos** | Muestra el proyecto activo y cambia entre proyectos. Consulta [Trabajar con proyectos](/users-guide/projects/introduction/). |
-| 3 | **Pestañas de presets de diseño** | Una pestaña por cada diseño guardado. Un punto en el icono de una pestaña indica que ese diseño tiene cambios sin guardar en este proyecto; la flecha de la pestaña activa abre el menú del preset. Cuando hay más pestañas de las que caben, la fila se difumina en su borde y una flecha desplaza hasta las demás. |
-| 4 | **Save as new preset** | Guarda la disposición actual como un preset nuevo. |
+| 3 | **Paleta de comandos** | Busca comandos y ajustes. |
+| 4 | **Queue** | Consulta el progreso y abre la cola. |
 | 5 | **Controles de Invoke** | El número de iteraciones y el botón **Invoke**. Su tarjeta, que aparece al pasar el cursor, establece la ruta: de dónde vienen los ajustes y adónde van los resultados. Consulta [Cuando Invoke está bloqueado](#when-invoke-is-blocked). |
 | 6 | **Barras laterales** | Una franja de iconos a lo largo de cada borde de la ventana, un icono por cada panel colocado en ese lado. |
 | 7 | **Menú de la barra lateral (…)** | Añade paneles a una barra lateral o los quita. **Widgets…**, al final, muestra todos los paneles. |
@@ -160,7 +160,7 @@ Deshacer un cambio de diseño solo revierte paneles, ventanas y rutas. Lo que ha
 
 ## Presets de diseño
 
-Un **preset de diseño** es una disposición de paneles guardada. Las pestañas del centro de la barra superior cambian entre ellos, para que puedas pasar de generar a editar en el lienzo o a crear workflows sin reorganizar nada a mano.
+Un **preset de diseño** guarda la disposición de los paneles. Abre **Layout presets** en el menú de la aplicación. Primero aparecen tus presets y luego los integrados.
 
 ### Presets integrados
 
@@ -179,52 +179,43 @@ Los proyectos nuevos se abren con Compose salvo que elijas otro punto de partida
 
 ### Cambiar de preset
 
-Haz clic en la pestaña de un preset, o pulsa de <kbd>Alt</kbd>+<kbd>1</kbd> a <kbd>Alt</kbd>+<kbd>4</kbd> para los presets integrados. Cambiar solo modifica la disposición: cada panel conserva su contenido, así que un prompt a medio escribir o una galería desplazada quedan exactamente como los dejaste. Un breve aviso confirma el cambio con **Undo**, e indica si el cambio ha modificado lo que ejecuta **Invoke** o adónde van los resultados.
+Elige un preset del menú, o pulsa de <kbd>Alt</kbd>+<kbd>1</kbd> a <kbd>Alt</kbd>+<kbd>4</kbd> para los presets integrados. Cambiar solo modifica la disposición: cada panel conserva su contenido, así que un prompt a medio escribir o una galería desplazada quedan exactamente como los dejaste. Un breve aviso confirma el cambio con **Undo**, e indica si el cambio ha modificado lo que ejecuta **Invoke** o adónde van los resultados.
 
-Cuando la ventana es estrecha, las pestañas solo muestran sus iconos. Pasa el cursor sobre una para ver su nombre.
+Una marca indica el preset activo. Un punto señala cambios sin guardar en este proyecto.
 
 ### Modificar un preset
 
-En cuanto mueves, añades o quitas paneles, la pestaña del preset activo muestra un punto en su icono para indicar que el diseño ya no coincide con el preset guardado; pasa el cursor o pon el foco sobre la pestaña para ver **Unsaved layout changes**. No se pierde nada si cambias a otro: cada preset conserva la disposición en la que lo dejaste, incluidas las ventanas flotantes, y al volver se recupera esa disposición, así que varios presets pueden tener cambios sin guardar a la vez. Estas disposiciones de trabajo pertenecen al proyecto y se guardan con él; los demás proyectos abren cada preset tal como se guardó.
+Cuando vuelves a un preset, recuperas la disposición que dejaste en este proyecto, incluidas las ventanas flotantes. Otros proyectos usan el diseño guardado.
 
-Haz clic en la flecha de la pestaña activa, o haz clic derecho en cualquier pestaña, para abrir el menú del preset:
-
-- **Save changes** guarda en el preset la disposición actual del preset, para que se abra así a partir de ahora. En una pestaña que no está activa, guarda la disposición en la que se dejó ese preset sin cambiar a él.
-- **Revert layout to saved preset** devuelve los paneles a como los guardó el preset. Elegir de nuevo el preset activo con su atajo (de <kbd>Alt</kbd>+<kbd>1</kbd> a <kbd>Alt</kbd>+<kbd>4</kbd>) o desde la paleta de comandos hace lo mismo. En una pestaña que no está activa, descarta la disposición sin guardar de ese preset. En cualquier caso, **Undo** en el aviso, o <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd>, recupera la disposición.
-- **Edit preset…** cambia el nombre, el icono y la ruta predeterminada del preset.
-- **Delete preset…** elimina un preset que has creado.
-- **Manage presets** abre la lista de todos los presets.
-- En una pestaña que no está activa, **Switch to this layout** cambia a ella.
+En **Layout presets**, elige **Save changes** o **Revert layout to saved preset** para el diseño activo. Puedes deshacer la restauración desde el aviso.
 
 También puedes guardar cambios en los presets integrados. Tu versión sustituye a la original solo para tu cuenta, y puedes restaurar la original en cualquier momento desde **Manage presets**.
 
 ### Crear tu propio preset
 
 1. Organiza los paneles como prefieras.
-2. Haz clic en el botón **+** a la derecha de las pestañas de presets (**Save this layout as a new preset**).
-3. En **Save as new preset**, introduce un **Preset name** y elige un **Icon** para su pestaña.
+2. En el menú de la aplicación, elige **Layout presets** → **Save this layout as a new preset**.
+3. En **Save as new preset**, introduce un **Preset name** y elige un **Icon**.
 4. Elige la **Default source**, el panel del que **Invoke** lee sus ajustes (como Generate o Workflow), y la **Default destination**, **Canvas** o **Gallery**.
 5. Haz clic en **Save preset**.
 
-El nuevo preset recoge toda la disposición, incluidas las ventanas flotantes y sus posiciones. Se convierte en el preset activo y obtiene una pestaña al final de la fila; el preset del que partiste conserva su disposición guardada.
+El nuevo preset pasa a estar activo e incluye las ventanas flotantes y sus posiciones.
 
 ### Gestionar los presets
 
-**Manage presets** muestra todos los presets en el orden de las pestañas. Desde ahí puedes:
+Para estos cambios, abre **Layout presets** → **Manage presets**.
 
-- arrastrar los presets por su tirador para cambiar el orden de las pestañas;
+- Arrastra el tirador para cambiar el orden dentro de un grupo del menú.
 - hacer clic en el lápiz para editar el nombre, el icono y la ruta de un preset;
 - restaurar la disposición original de un preset integrado que hayas modificado. Los presets integrados modificados se marcan con un punto;
 - eliminar los presets que hayas creado. Los presets integrados no se pueden eliminar.
-
-También puedes reordenar las pestañas arrastrándolas en la barra superior. Con el teclado, pon el foco en una pestaña, pulsa <kbd>Space</kbd>, muévela con las teclas de flecha y vuelve a pulsar <kbd>Space</kbd> para soltarla.
 
 Eliminar un preset solo elimina el preset guardado. Los proyectos que lo estaban usando conservan su disposición actual.
 
 ## Qué se guarda y dónde
 
 - **La disposición actual pertenece al proyecto.** Cada proyecto recuerda sus propios paneles, tamaños, vista central y ventanas flotantes, así que al cambiar de proyecto también cambias de diseño. Consulta [Trabajar con proyectos](/users-guide/projects/introduction/).
-- **Los presets pertenecen a tu cuenta.** Los presets personalizados, los cambios en los presets integrados y el orden de las pestañas están disponibles en todos tus proyectos. Con [varios usuarios](/configuration/multi-user-mode/user-guide/), cada persona tiene sus propios presets.
+- **Los presets pertenecen a tu cuenta.** Los presets personalizados, los cambios en los presets integrados y el orden de los presets están disponibles en todos tus proyectos. Con [varios usuarios](/configuration/multi-user-mode/user-guide/), cada persona tiene sus propios presets.
 
 Para empezar de cero, elige **Revert layout to saved preset** en la paleta de comandos, o **Reset layout** en **Data & workspace** en Settings. Ambos devuelven los paneles del proyecto actual a como los guardó el preset activo, y el aviso que aparece a continuación ofrece **Undo**. Esto es distinto de **Restore built-in** en **Manage presets**, que restablece el *propio preset* integrado a la versión que incluye Invoke.
 

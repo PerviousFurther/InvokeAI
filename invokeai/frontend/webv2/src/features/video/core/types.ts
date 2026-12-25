@@ -109,6 +109,9 @@ export interface VideoSettings extends DynamicPromptsSettings {
   modalityScale: number | null;
   /** On the 8k + 1 grid; spent twice (reproduced, then crossfaded), so each frame costs one of new material. */
   ltx2ExtendContextFrames: number;
+  temporalUpsample: boolean;
+  postUpscaleModel: ModelIdentifierConfig | null;
+  postUpscaleScale: 1.5 | 2 | 2.5 | 3 | 3.5 | 4;
   /** Records intent: acceleration patches visible sampling settings and LoRAs, not hidden graph state. */
   acceleratorEnabled: boolean;
   /** Only toggle-added LoRA keys, so user-owned entries are never removed. */

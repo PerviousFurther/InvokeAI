@@ -37,7 +37,7 @@ vi.mock('@platform/transport/http', async (importOriginal) => ({
 }));
 vi.mock('@workbench/WorkbenchContext', async (importOriginal) => ({
   ...(await importOriginal<typeof WorkbenchContextModule>()),
-  useActiveProjectId: () => null,
+  useActiveProjectId: () => 'maintenance-project',
   useActiveProjectSelector: (selector: (project: { queue: { items: never[] } }) => unknown) =>
     selector({ queue: { items: [] } }),
   useOptionalWorkbenchCommands: () => null,

@@ -205,6 +205,13 @@ export const compileForCase = (testCase: Case): { filled: VideoComponentValueKey
     ...getDefaultVideoSettings(model),
     ...MODE_INPUTS[testCase.mode],
     positivePrompt: 'a test prompt',
+    ...(testCase.autoDuration
+      ? {
+          temporalUpsample: true,
+          postUpscaleModel: { base: 'any', key: 'model', name: 'Video upscaler', type: 'spandrel_image_to_image' },
+          postUpscaleScale: 1.5 as const,
+        }
+      : {}),
     seed: 1,
     seedMode: 'fixed',
     ...(testCase.targetResolution ? { targetResolution: testCase.targetResolution } : {}),

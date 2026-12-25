@@ -142,7 +142,7 @@ const redirects: RedirectsConfig = {
 
   // MkDocs: contributing and other.
   '/contributing/ARCHITECTURE': '/development/architecture/overview',
-  '/contributing/CANVAS_PROJECTS/CANVAS_PROJECTS': '/development/front-end/canvas-projects',
+  '/contributing/CANVAS_PROJECTS/CANVAS_PROJECTS': '/development/front-end/project-files',
   '/contributing/CONTRIBUTING': '/contributing',
   '/contributing/DOWNLOAD_QUEUE': '/development/architecture/model-manager',
   '/contributing/HOTKEYS': '/users-guide/workbench/hotkeys',
@@ -165,10 +165,10 @@ const redirects: RedirectsConfig = {
   '/contributing/dev-environment': '/development/setup/dev-environment',
   '/contributing/frontend': '/development/front-end',
   '/contributing/frontend/OVERVIEW': '/development/front-end',
-  '/contributing/frontend/STATE_MGMT': '/development/front-end/state-management',
+  '/contributing/frontend/STATE_MGMT': '/development/front-end',
   '/contributing/frontend/WORKFLOWS': '/development/front-end/workflows',
-  '/contributing/frontend/canvas-text-tool': '/development/front-end/text-tool',
-  '/contributing/frontend/state-management': '/development/front-end/state-management',
+  '/contributing/frontend/canvas-text-tool': '/users-guide/canvas/canvas-guide#tool-options',
+  '/contributing/frontend/state-management': '/development/front-end',
   '/contributing/frontend/workflows': '/development/front-end/workflows',
   '/other/CONTRIBUTORS': '/contributing/contributors',
   '/other/README-CompViz': '/users-guide/models/local-models/stable-diffusion-1-2',
@@ -236,6 +236,9 @@ const redirects: RedirectsConfig = {
 
   // v7 pages moved before release.
   '/contributing/external_providers': '/contributing/external-providers',
+  '/development/front-end/canvas-projects': '/development/front-end/project-files',
+  '/development/front-end/state-management': '/development/front-end',
+  '/development/front-end/text-tool': '/users-guide/canvas/canvas-guide#tool-options',
   '/users-guide/canvas/bounding-box': '/users-guide/canvas/canvas-guide#the-generation-frame',
   '/users-guide/canvas/canvas-projects': '/users-guide/projects/introduction',
   '/users-guide/canvas/gradient-tool': '/users-guide/canvas/canvas-guide#tool-options',

@@ -187,6 +187,9 @@ const VIDEO_RECALL_CONTRACT: Readonly<Record<string, Entry>> = {
   ltx2_context_frames: { reports: 'extendContext', restores: ['ltx2ExtendContextFrames'] },
   ltx2_modality_scale: { reports: 'cfg', restores: ['modalityScale'] },
   ltx2_stg_scale: { reports: 'cfg', restores: ['stgScale'] },
+  ltx2_temporal_upsample: { reports: 'fps', restores: ['temporalUpsample'] },
+  video_upscale_model: { reports: 'components', restores: ['postUpscaleModel'] },
+  video_upscale_scale: { reports: 'components', restores: ['postUpscaleScale'] },
   ltx2_text_encoder_model: { reports: 'components', restores: ['ltx2TextEncoderModel'] },
   ltx2_two_stage: { ignored: 'Informational: the preset recall recovers from the canvas states its stage count.' },
   minimax_h3_component_source: { reports: 'components', restores: ['componentSourceModel'] },
@@ -408,6 +411,8 @@ const fillEveryComponentSlot = (model: MainModelConfig, settings: VideoSettings,
   return filled;
 };
 
+const UPSCALER = { base: 'any', type: 'spandrel_image_to_image', name: 'Frame model', key: 'upscaler' } as const;
+
 const tunedValuesFor = (testCase: Case, model: MainModelConfig): VideoWidgetValues => {
   const conditioned: VideoSettings = {
     ...getDefaultVideoSettings(model),
@@ -419,6 +424,9 @@ const tunedValuesFor = (testCase: Case, model: MainModelConfig): VideoWidgetValu
     visible && value !== null ? value + 0.5 : fallback;
   const tuned: VideoSettings = {
     ...fillEveryComponentSlot(model, conditioned, testCase.label),
+    temporalUpsample: model.base === 'ltx-2' && testCase.mode !== 'video-to-audio' && testCase.mode !== 'extend',
+    postUpscaleModel: UPSCALER,
+    postUpscaleScale: 1.5,
     // The panel runs 16:9.
     aspectRatioId: '9:16',
     audioCfgScale: nudged(ui.audioCfgVisible, defaults.audioCfgScale, conditioned.audioCfgScale),
@@ -500,7 +508,7 @@ const recorded = (testCase: Case): RecordedCase => {
     tuned[slot.key] ? [tuned[slot.key] as ModelConfig] : []
   );
   const recordedCase: RecordedCase = {
-    catalog: [...DECOYS, PANEL_MODEL, model, ...components, ...tuned.loras.map((lora) => lora.model)],
+    catalog: [...DECOYS, PANEL_MODEL, model, UPSCALER, ...components, ...tuned.loras.map((lora) => lora.model)],
     label: testCase.label,
     model,
     policy: getVideoModelPolicy(model, tuned),

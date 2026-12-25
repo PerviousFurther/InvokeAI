@@ -12,8 +12,10 @@ class BoardImageRecordStorageBase(ABC):
         self,
         board_id: str,
         image_name: str,
-    ) -> None:
-        """Adds an image to a board."""
+        *,
+        only_unassigned: bool = False,
+    ) -> bool:
+        """Returns whether the target is the image's board after this write."""
         pass
 
     @abstractmethod

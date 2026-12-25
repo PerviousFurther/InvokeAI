@@ -37,6 +37,14 @@ Open the panel from the left region, where it sits behind Generate in the Compos
 
 When no model of a kind the panel needs is installed (a Spandrel upscaler, a supported main model, or the Tile or Union ControlNet a model requires), its picker says so and offers **Install a model**, which opens Add Models in the Model Manager filtered to that kind. Users who cannot manage models are asked to contact an administrator instead.
 
+## Upscaling video
+
+In **Model Manager → Add Models**, filter starter models by **Upscalers**. Install a Spandrel model with at least 2× native scale. Try RealESRGAN for general footage or realesr-animevideov3 for animation.
+
+Send a gallery video to **Upscale** or drop a video into the panel. Choose a model and scale, then run with the gallery as the destination. Video uses **Model only**. Invoke processes one frame at a time, rounds dimensions to even pixels and saves H.264 MP4 with the original frame rate and audio. Large frames can exceed the pixel limit even at a small target scale because the model first produces its native size.
+
+For new clips, turn on **Upscale after generation** in the Video panel. To smooth motion with LTX-2.5, **Double output frame rate** inserts frames before decoding and requires the temporal upscaler in the components folder. It works at input rates up to 60 FPS except in Extend and Video to Audio modes. You can combine both options.
+
 ## Refine or Model only
 
 The **Mode** switch at the top of the panel picks how the image is upscaled.

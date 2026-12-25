@@ -73,7 +73,8 @@ export const localeAssetsPlugin = ({ projectRoot }) => {
           const translated = [...keys].filter((key) => english.has(key)).length;
           const language = asset.fileName.slice('locales/'.length, -'.json'.length);
           // Coverage describes content; readiness is an explicit product declaration, never a percentage threshold.
-          return translated ? [[language, { translated, ...(language === 'en' ? { ready: true } : {}) }]] : [];
+          const status = language === 'en' ? { ready: true } : language === 'zh-CN' ? { partial: true } : {};
+          return translated ? [[language, { translated, ...status }]] : [];
         })
       );
       // Hash the emitted files, not the sources: formatting-only edits keep the version, transform changes do not. JSON
@@ -89,7 +90,10 @@ export const localeAssetsPlugin = ({ projectRoot }) => {
     },
     transformIndexHtml(html) {
       const ready = Object.keys(availability).filter((language) => availability[language].ready);
-      return html.replace('__READY_CONTENT_LANGUAGES__', JSON.stringify(ready));
+      const partial = Object.keys(availability).filter((language) => availability[language].partial);
+      return html
+        .replace('__READY_CONTENT_LANGUAGES__', JSON.stringify(ready))
+        .replace('__PARTIAL_CONTENT_LANGUAGES__', JSON.stringify(partial));
     },
     configureServer(server) {
       // Read per request so edits show without a restart. The version stays at its startup value, which only the

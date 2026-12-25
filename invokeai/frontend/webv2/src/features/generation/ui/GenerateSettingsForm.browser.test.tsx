@@ -25,12 +25,14 @@ import { GenerateWidgetView } from './GenerateWidgetView';
 import { GenerationUiProvider, type GenerationModelSelectProps, type GenerationUiAdapter } from './GenerationUiContext';
 vi.mock('react-i18next', () => {
   // Shows the cleared-settings list a model-switch confirmation formats into its body, and the model a slot names.
-  const t = (key: string, options?: { labels?: string; name?: string }) =>
-    options?.labels
-      ? `${key}: ${options.labels}`
-      : key === 'widgets.generate.componentFrom'
-        ? `${key}: ${options?.name}`
-        : key;
+  const t = (key: string, options?: { labels?: string; name?: string; active?: number; total?: number }) =>
+    key === 'widgets.generate.activeOfTotal'
+      ? `${options?.active}/${options?.total}`
+      : options?.labels
+        ? `${key}: ${options.labels}`
+        : key === 'widgets.generate.componentFrom'
+          ? `${key}: ${options?.name}`
+          : key;
   return { useTranslation: () => ({ i18n: { resolvedLanguage: 'en' }, t }) };
 });
 
@@ -315,6 +317,79 @@ afterEach(async () => {
   root = null;
   commits.clear();
   accountLifecycle.invalidate();
+});
+
+it('summarizes compatible controls and enabled detail passes until transparent output replaces them', async () => {
+  const control = {
+    beginEndStepPct: [0, 1],
+    imageName: 'source.png',
+    isEnabled: true,
+    kind: 'controlnet',
+    weight: 1,
+  };
+  const model = { type: 'controlnet', base: 'sdxl', name: 'Depth', key: 'depth' };
+  stableGroups.sectionPreferences = { sectionsOpen: {}, setSectionsOpen: noop };
+  await renderAdapter(buildAdapter());
+  await settle(() =>
+    storedValues().patchSnapshot({
+      controls: [
+        { ...control, id: 'a', model },
+        { ...control, id: 'b', model, isEnabled: false },
+        { ...control, id: 'c', model: { ...model, base: 'sd-1', key: 'other' } },
+      ],
+      adetailer: [
+        { detector: 'hand', isEnabled: true },
+        { detector: 'face', isEnabled: false },
+      ],
+    })
+  );
+  const summary = (section: string) =>
+    host!.querySelector(`[data-generate-section="${section}"] [data-section-summary]`)?.textContent;
+  expect(summary('generateControls')).toBe('1/3');
+  expect(summary('generateDetail')).toBe('1/2');
+  await settle(() => storedValues().patchSnapshot({ layerDiffusionEnabled: true }));
+  expect(summary('generateDetail')).toBe('RGBA');
+});
+
+it('uses native MOSS crops by default and can revert a missing per-pass model on Canvas', async () => {
+  const moss = { ...MODEL, base: 'moss-image', key: 'moss', name: 'MOSS-Image' };
+  const sd1 = { ...MODEL, base: 'sd-1', key: 'sd1', name: 'SD 1.5' };
+  const checkpoint = { ...MODEL, format: 'checkpoint', key: 'checkpoint' };
+  const missing = { ...MODEL, is_missing: true, key: 'missing' };
+  stableGroups.models.catalog = [moss, MODEL, sd1, checkpoint, missing, FLUX];
+  await renderAdapter(buildAdapter());
+  await settle(() =>
+    storedValues().patchSnapshot({ ...getDefaultGenerateSettings(moss as never), modelKey: moss.key })
+  );
+  const button = (key: string) => [...host!.querySelectorAll('button')].find((item) => item.textContent === key);
+  const add = () => button('widgets.generate.addDetail');
+  await expect.poll(add).toBeDefined();
+  await userEvent.click(add()!);
+  await settle(flushGenerateDrafts);
+  const pickers = () =>
+    host!.querySelectorAll<HTMLElement>('[data-component-types="main"][data-component-placeholder="MOSS-Image"]');
+  expect(pickers()).toHaveLength(1);
+  expect([...pickers()[0]!.querySelectorAll('button')].map((item) => item.textContent)).toEqual(['SDXL', 'SD 1.5']);
+  expect(storedValues().getSnapshot().adetailer).toMatchObject([{ resolution: 1024 }]);
+  await userEvent.click(pickers()[0]!.querySelector<HTMLElement>('[data-component-pick="sdxl"]')!);
+  await userEvent.click(add()!);
+  await settle(flushGenerateDrafts);
+  expect(storedValues().getSnapshot().adetailer).toMatchObject([
+    { externalModel: { key: 'sdxl' } },
+    { resolution: 1024 },
+  ]);
+  expect(pickers()).toHaveLength(1);
+
+  stableGroups.models = { ...stableGroups.models, catalog: [moss] };
+  const adapter = buildAdapter();
+  adapter.project = { ...adapter.project, invocationSourceId: 'canvas' };
+  await renderAdapter(adapter);
+  expect(host!.textContent).toContain('widgets.generate.issues.detailerModel');
+  await userEvent.click(button('widgets.generate.detailNative')!);
+  await settle(flushGenerateDrafts);
+  expect(pickers()).toHaveLength(2);
+  expect(host!.textContent).not.toContain('widgets.generate.issues.detailerModel');
+  expect(storedValues().getSnapshot().modelKey).toBe(moss.key);
 });
 
 describe('Canvas hosted-provider preflight', () => {

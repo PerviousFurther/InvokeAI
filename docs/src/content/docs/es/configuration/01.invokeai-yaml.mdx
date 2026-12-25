@@ -256,15 +256,15 @@ Las respuestas de la API (JSON, HTML, JS, CSS, SVG) se comprimen con gzip antes 
 La compresión se ejecuta en el bucle de eventos del servidor, lo que significa que bloquea _todo lo demás_ mientras dura: no se atiende ninguna otra solicitud ni se entrega ningún evento de progreso mientras se ejecuta. El ajuste `http_compression_level` controla ese equilibrio:
 
 ```yaml
-http_compression_level: 9 # default value
+http_compression_level: 1 # default value
 ```
 
 | Valor   | Comportamiento                                                                            |
 | ------- | ----------------------------------------------------------------------------------------- |
 | `0`     | Sin compresión. Las respuestas se envían tal cual y el middleware de compresión no se instala. |
-| `1`     | Compresión más rápida, salida ligeramente más grande.                                     |
+| `1`     | Compresión más rápida, salida ligeramente más grande. Es el valor predeterminado. |
 | `2`–`8` | Progresivamente más lenta, marginalmente más pequeña.                                     |
-| `9`     | La salida más pequeña, y con diferencia la más lenta. Es el valor predeterminado.         |
+| `9`     | La salida más pequeña, y con diferencia la más lenta.                                     |
 
 El ajuste también se puede indicar con la variable de entorno `INVOKEAI_HTTP_COMPRESSION_LEVEL`.
 
@@ -272,11 +272,11 @@ Si la interfaz se nota lenta mientras se explora una biblioteca grande, bajar es
 
 | Nivel |  Tiempo |        Salida |
 | ----- | ------: | ------------: |
-| `1`   | 16.4 ms | 6.1% de la entrada |
+| `1`   | 16.4 ms | 6.1% de la entrada Es el valor predeterminado. |
 | `6`   | 36.1 ms | 5.9% de la entrada |
 | `9`   | 90.2 ms | 5.7% de la entrada |
 
-El nivel 9 dedica 5.5× el tiempo del bucle de eventos para ahorrar 0.4 puntos porcentuales de ancho de banda. En una instalación servida localmente, el ancho de banda es gratis y el bloqueo no, así que `http_compression_level: 1` suele ser el mejor ajuste ahí; el valor predeterminado se queda en `9` solo para que la actualización no cambie sin avisar cómo se comporta la instalación de nadie.
+El nivel 9 dedica 5.5× el tiempo del bucle de eventos para ahorrar 0.4 puntos porcentuales de ancho de banda.
 
 :::tip[Detrás de un proxy inverso]
 Si sirves InvokeAI a través de nginx, Caddy o algo similar, establece `http_compression_level: 0` y deja que comprima el proxy. El proxy hace ese trabajo en su propio proceso y no en el bucle de eventos de InvokeAI, y así se evita comprimir dos veces los mismos bytes.

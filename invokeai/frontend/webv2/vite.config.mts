@@ -32,6 +32,17 @@ const readAppVersion = (): string => {
 
 // Group eager dependencies shared by both routes to avoid extra chunk requests.
 const ROUTE_SHARED_MODULES = [
+  '/features/models/core/baseIdentity.ts',
+  '/features/models/data/api.ts',
+  '/features/models/data/installsStore.ts',
+  '/features/models/data/modelsStore.ts',
+  '/features/models/data/startersStore.ts',
+  '/features/models/data/transport.ts',
+  '/platform/browser/randomUuid.ts',
+  '/platform/browser/sha256.ts',
+  '/workbench/canvasSchemaVersion.ts',
+  '/workbench/projects/api.ts',
+  '/workbench/settings/store.ts',
   '/features/fonts/data/keys.ts',
   '/features/intermediates/data/focus.ts',
   '/features/fonts/launchpad.tsx',
@@ -162,7 +173,13 @@ const EDITOR_BOOT_SHARED_MODULES = [
   '/platform/ui/SeedInput.tsx',
   '/platform/ui/ScrubberField.tsx',
   '/workbench/shell/topbar/LayoutPresetAdminDialogs.tsx',
+  '/workbench/shell/topbar/LayoutPresetDialog.tsx',
+  '/workbench/shell/topbar/layoutPresetDialogModel.ts',
+  '/workbench/shell/topbar/layoutPresetIcons.ts',
+  '/workbench/shell/topbar/layoutPresetManagerStore.ts',
   '/workbench/shell/topbar/LayoutPresetStrip.tsx',
+  '/workbench/shell/topbar/RoutingDestinationSegments.tsx',
+  '/workbench/shell/topbar/useLayoutDrift.ts',
   '/workbench/shell/topbar/ProjectSwitcher.tsx',
   '/workbench/widgets/canvas/invoke/canvasScaling.ts',
   '/workbench/widgets/canvas/invoke/canvasStrength.ts',
@@ -566,6 +583,24 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            {
+              includeDependenciesRecursively: false,
+              name: 'editor-persistence',
+              priority: 30,
+              test: (id) =>
+                matchesAnySuffix(id, [
+                  '/workbench/projects/accountOwnedWorkbenchDatabase.ts',
+                  '/workbench/projects/workbenchDatabase.ts',
+                  '/workbench/projects/draftStore.ts',
+                  '/workbench/projects/indexedDbDraftStore.ts',
+                  '/workbench/projects/projectDocument.ts',
+                  '/workbench/projects/projectLifecycleLocks.ts',
+                  '/workbench/queue-integration/queueRunJournal.ts',
+                  '/workbench/queue-integration/activeQueueRuns.ts',
+                  '/workbench/projects/durableSyncedPersistence.ts',
+                  '/workbench/projects/syncedPersistence.ts',
+                ]),
+            },
             {
               includeDependenciesRecursively: false,
               name: 'canvas-layer-shared',

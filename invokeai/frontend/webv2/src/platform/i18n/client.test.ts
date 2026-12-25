@@ -2,6 +2,8 @@ import type * as I18nextModule from 'i18next';
 
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { getEffectiveWorkbenchLanguage } from './languages';
+
 vi.mock('i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof I18nextModule>();
   return { ...actual, default: actual.createInstance() };
@@ -18,6 +20,7 @@ it('loads cold namespaces only on demand under the deployment prefix with Englis
   const resources: Record<string, unknown> = {
     'en.json': { common: { copy: 'Copy' } },
     'fr.json': { common: { copy: 'Copier' } },
+    'zh-CN.json': { common: { retry: '重试' } },
     'en.metadata.json': { widgets: { preview: { metadataLabels: { control_layers: 'Control layers' } } } },
     'fr.metadata.json': {},
     'en.fonts.json': { fonts: { title: 'Fonts' } },
@@ -35,9 +38,13 @@ it('loads cold namespaces only on demand under the deployment prefix with Englis
 
   const { default: i18n } = await import('./client');
   await vi.waitFor(() => expect(i18n.isInitialized).toBe(true));
+  await i18n.changeLanguage(getEffectiveWorkbenchLanguage('zh-CN'));
+  expect(i18n.t('common.retry')).toBe('重试');
+  expect(i18n.t('common.copy')).toBe('Copy');
   await i18n.changeLanguage('fr');
   expect(request.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
     '/studio/locales/en.json',
+    '/studio/locales/zh-CN.json',
     '/studio/locales/fr.json',
   ]);
 
@@ -45,7 +52,7 @@ it('loads cold namespaces only on demand under the deployment prefix with Englis
   const t = i18n.getFixedT('fr', 'metadata');
   expect(t('widgets.preview.metadataLabels.control_layers')).toBe('Control layers');
   expect(t('common.copy')).toBe('Copier');
-  expect(request.mock.calls.slice(2).map(([url]) => new URL(String(url)).pathname)).toEqual([
+  expect(request.mock.calls.slice(3).map(([url]) => new URL(String(url)).pathname)).toEqual([
     '/studio/locales/fr.metadata.json',
     '/studio/locales/en.metadata.json',
   ]);

@@ -10,6 +10,7 @@ import { RotateCcwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { areVideoValuesEqual } from './videoComparators';
+import { VideoPresetsPopover } from './VideoPresetsPopover';
 import { useVideoUi } from './VideoUiContext';
 
 const sortLorasByKey = <T extends { model: { key: string } }>(loras: readonly T[]): T[] =>
@@ -17,7 +18,7 @@ const sortLorasByKey = <T extends { model: { key: string } }>(loras: readonly T[
 
 export const VideoHeaderActions = ({ instance }: { instance?: { id: string } }) => {
   const { t } = useTranslation();
-  const { patchValues, rawValues } = useVideoUi();
+  const { patchValues, rawValues, presets, projectId } = useVideoUi();
   const models = useModelsSelector((snapshot) => snapshot.models);
   // Wait for authoritative catalog data so reset cannot remove a valid accelerator pair.
   const modelsLoaded = useModelsSelector((snapshot) => snapshot.status) === 'loaded';
@@ -45,6 +46,15 @@ export const VideoHeaderActions = ({ instance }: { instance?: { id: string } }) 
 
   return (
     <>
+      {presets ? (
+        <VideoPresetsPopover
+          key={projectId}
+          presets={presets}
+          models={models}
+          canSave={Boolean(modelsLoaded && model)}
+          modelsLoaded={modelsLoaded}
+        />
+      ) : null}
       <GenerationSectionJumpMenu panelId={instance?.id} />
       <Tooltip content={label}>
         <IconButton

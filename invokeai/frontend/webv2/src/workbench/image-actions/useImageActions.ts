@@ -37,6 +37,7 @@ import {
   invalidateGalleryBoardDestinations,
   patchGalleryItemCaches,
 } from '@features/gallery/queries';
+import { readGalleryOriginal } from '@features/gallery/utility';
 import { setPendingPromptTemplateDraft } from '@features/generation/react';
 import { getReferenceImageRoom, isVaeModelConfig, isSupportedGenerateModel } from '@features/generation/settings';
 import { ensureModelsLoaded, useModelsSelector } from '@features/models';
@@ -115,7 +116,6 @@ export interface ImageActions extends GalleryItemActions {
   canUseAsReferenceImage: boolean;
   canUseAsReferenceVideo: boolean;
   canUseAsConditioningClip: Record<VideoConditioningRole, boolean>;
-  copyImage: (image: GalleryImage) => Promise<void>;
   createCanvasFromImages: (images: readonly GalleryImage[]) => Promise<void>;
   deleteImages: (imageNames: string[]) => Promise<void>;
   deriveImageRecallCapabilities: (
@@ -148,6 +148,9 @@ const EMPTY_WIDGET_VALUES: Record<string, unknown> = {};
 /** Per stage (server, then closed projects), before asking instead: the user is waiting on a click. */
 const UNCONFIRMED_DELETION_CHECK_TIMEOUT_MS = 3_000;
 const PENDING_CHECK_NOTICE_DELAY_MS = 400;
+
+// Gallery and Preview share the clipboard. An older download can finish after a newer cache hit.
+const latestImageCopy = new WeakMap<AccountScope, symbol>();
 
 /** Items being checked, asked about or deleted, per account, shared by every deleting surface. */
 const deletionsInFlight = new WeakMap<AccountScope, Set<GalleryItemKey>>();
@@ -532,7 +535,7 @@ export const useImageActions = ({
           // Without a rollback the optimistic patch already lowered page totals; only pages refetched since count them.
           patchGalleryItemCaches(
             queryClient,
-            { kind: 'delete', result },
+            { confirmed: true, kind: 'delete', result },
             { totals: cachesRolledBack ? 'listing' : 'holder' }
           );
           gallery.removeItems(result.succeeded.map(toGalleryItemKey), {
@@ -1073,23 +1076,26 @@ export const useImageActions = ({
       copyImage: async (image) => {
         const owner = captureAccountScope();
 
+        const request = Symbol();
+        latestImageCopy.set(owner, request);
+        const isCurrent = () => isAccountScopeCurrent(owner) && latestImageCopy.get(owner) === request;
         try {
-          const response = await fetch(image.imageUrl, { signal: owner.signal });
-          const sourceBlob = await response.blob();
-
-          assertAccountScopeCurrent(owner);
-          const blob = await toPngBlob(sourceBlob);
-
-          assertAccountScopeCurrent(owner);
-          await copyImage(blob);
-          assertAccountScopeCurrent(owner);
-          recordSuccess('Copied image to clipboard');
-        } catch (error: unknown) {
-          if (!isAccountScopeCurrent(owner)) {
+          const sourceBlob = await readGalleryOriginal(owner, image.imageName, image.imageUrl);
+          if (!isCurrent()) {
             return;
           }
-
-          recordError(error);
+          const blob = await toPngBlob(sourceBlob);
+          if (!isCurrent()) {
+            return;
+          }
+          await copyImage(blob);
+          if (isCurrent()) {
+            recordSuccess('Copied image to clipboard');
+          }
+        } catch (error: unknown) {
+          if (isCurrent()) {
+            recordError(error);
+          }
         }
       },
       deleteImages: (imageNames) => deleteItems(imageNames.map((name) => ({ kind: 'image', name }))),
@@ -1098,8 +1104,7 @@ export const useImageActions = ({
         const owner = captureAccountScope();
 
         try {
-          const response = await fetch(image.imageUrl, { signal: owner.signal });
-          const blob = await response.blob();
+          const blob = await readGalleryOriginal(owner, image.imageName, image.imageUrl);
 
           assertAccountScopeCurrent(owner);
           downloadBlob(blob, image.imageName);

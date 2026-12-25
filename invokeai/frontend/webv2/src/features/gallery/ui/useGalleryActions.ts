@@ -6,6 +6,7 @@ import { formatGalleryMediaCounts } from '@features/gallery/core/mediaCounts';
 import { getGallerySettings } from '@features/gallery/core/settings';
 import { downloadGalleryArchive } from '@features/gallery/data/archives';
 import { createGalleryBoard, deleteGalleryBoard, updateGalleryBoard } from '@features/gallery/data/backend';
+import { removePreviewImages } from '@features/gallery/data/imageUrls';
 import { addGalleryBoardToCaches, invalidateGallery, patchGalleryBoardCaches } from '@features/gallery/data/queryCache';
 import { downloadBlob } from '@platform/browser/downloadBlob';
 import {
@@ -242,6 +243,7 @@ export const useGalleryActions = ({
           const outcome = await deleteGalleryBoard(boardId, includeImages, owner.signal);
 
           assertAccountScopeCurrent(owner);
+          removePreviewImages(outcome.deletedImageNames);
           const failedCount = outcome.failedImageNames.length + outcome.failedVideoNames.length;
           const title = t(
             failedCount > 0 ? 'widgets.gallery.deleteBoardPartialTitle' : 'widgets.gallery.deleteBoardSuccessTitle',

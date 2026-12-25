@@ -90,6 +90,33 @@ describe('getVideoRecallCapabilities', () => {
   });
 });
 
+describe('video upscale recall', () => {
+  const upscaler = { key: 'upscale', type: 'spandrel_image_to_image', base: 'any', name: 'Super', scale: 4 };
+  const models = [WAN_T2V, upscaler];
+  const currentValues: VideoWidgetValues = {
+    ...createDefaultVideoWidgetValues(models),
+    positivePrompt: 'keep',
+    postUpscaleModel: upscaler,
+    postUpscaleScale: 4,
+  };
+  it.each([1.5, 2, 2.5, 3, 3.5, 4])('restores a standalone %s× output without importing unrelated fields', (scale) => {
+    const metadata = { video_upscale_model: upscaler, video_upscale_scale: scale, positive_prompt: 'ignore' };
+    expect(getVideoRecallCapabilities(metadata)).toMatchObject({ all: true, remix: true, prompts: false });
+    const result = buildVideoRecallSettings({ currentValues, models, metadata, kind: 'all' });
+    expect(result?.values).toEqual({ ...currentValues, postUpscaleScale: scale });
+    const generated = buildVideoRecallSettings({ currentValues, models, metadata: wanMetadata(metadata), kind: 'all' });
+    expect(generated?.values).toMatchObject({ postUpscaleModel: upscaler, postUpscaleScale: scale });
+  });
+
+  it('never pairs a recorded model with a previous scale when the recorded scale is unsupported', () => {
+    const metadata = { video_upscale_model: upscaler, video_upscale_scale: 3.25 };
+    expect(getVideoRecallCapabilities(metadata).all).toBe(false);
+    expect(buildVideoRecallSettings({ currentValues, models, metadata, kind: 'all' })).toBeNull();
+    const generated = buildVideoRecallSettings({ currentValues, models, metadata: wanMetadata(metadata), kind: 'all' });
+    expect(generated?.values).toMatchObject({ postUpscaleModel: null, postUpscaleScale: 2 });
+  });
+});
+
 describe('parseVideoRecallRecord media', () => {
   it('suppresses the extracted first frame in extend mode', () => {
     const record = parseVideoRecallRecord({

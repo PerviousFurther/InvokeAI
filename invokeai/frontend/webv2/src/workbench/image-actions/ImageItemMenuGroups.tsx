@@ -175,6 +175,7 @@ const SingleImageHandOffItems = ({
   const handleSendToUpscale = useCallback(() => {
     openWidget('upscale', { preferredRegions: ['left'] });
     widgets.patchValues('upscale', {
+      inputVideo: null,
       inputImage: { height: image.height, image_name: image.imageName, width: image.width },
     });
     generation.setSource('upscale');
@@ -452,6 +453,18 @@ export const VideoUseGroups = ({
   const capabilities = metadataQuery.isSuccess
     ? getVideoRecallCapabilities(metadataQuery.data)
     : EMPTY_VIDEO_RECALL_CAPABILITIES;
+  const { generation, widgets } = useWorkbenchCommands();
+  const openWidget = useOpenWorkbenchWidget();
+  const sendToUpscale = useCallback(() => {
+    openWidget('upscale', { preferredRegions: ['left'] });
+    widgets.patchValues('upscale', {
+      inputImage: null,
+      inputVideo: { height: item.height, width: item.width, video_name: item.name },
+      mode: 'model-only',
+      scale: 2,
+    });
+    generation.setSource('upscale');
+  }, [generation, item.height, item.width, item.name, openWidget, widgets]);
   const handleExtendInVideo = useCallback(() => actions.sendToInitialVideo(item), [actions, item]);
   // eslint-disable-next-line react/hooks -- `useAsReferenceVideo` is a plain action method; the compiler reads its name as a hook.
   const handleUseAsReferenceVideo = useCallback(() => actions.useAsReferenceVideo(item), [actions, item]);
@@ -483,6 +496,7 @@ export const VideoUseGroups = ({
           value="use-as-reference-video"
           onSelect={handleUseAsReferenceVideo}
         />
+        <UpscaleSubMenu guided={false} image={item} onSendToUpscale={sendToUpscale} />
         <ContextSubMenu icon={AudioLinesIcon} label={t('widgets.gallery.itemMenu.useAsConditioningClip')}>
           <ConditioningClipMenuItem actions={actions} conditioningRole="audio" item={item} />
           <ConditioningClipMenuItem actions={actions} conditioningRole="video" item={item} />
@@ -588,11 +602,12 @@ const UpscaleSubMenu = ({
   onSendToUpscale,
 }: {
   guided: boolean;
-  image: GalleryImage;
+  image: GalleryImage | GalleryVideoItem;
   onSendToUpscale: () => void;
 }) => {
   const { t } = useTranslation();
-  const upscalers = useModelsSelector(selectInstalledUpscalers);
+  const installed = useModelsSelector(selectInstalledUpscalers);
+  const upscalers = 'imageName' in image ? installed : installed.filter((model) => model.scale !== 1);
   const modelsStatus = useModelsSelector(selectModelsStatus);
 
   useMountEffect(() => {
@@ -640,9 +655,16 @@ const UpscaleSubMenu = ({
   );
 };
 /** One whose native scale was never recorded can still run once at it; other factors say how to record it. */
-const ModelOnlyUpscalerSubMenu = ({ image, upscaler }: { image: GalleryImage; upscaler: SpandrelModelConfig }) => {
+const ModelOnlyUpscalerSubMenu = ({
+  image,
+  upscaler,
+}: {
+  image: GalleryImage | GalleryVideoItem;
+  upscaler: SpandrelModelConfig;
+}) => {
   const { t } = useTranslation();
-  const factors = getModelOnlyUpscaleFactors(upscaler);
+  const isVideo = !('imageName' in image);
+  const factors = isVideo ? [2, 4] : getModelOnlyUpscaleFactors(upscaler);
   const nativeScale = getSpandrelNativeScale(upscaler);
 
   return (
@@ -663,7 +685,7 @@ const ModelOnlyUpscalerSubMenu = ({ image, upscaler }: { image: GalleryImage; up
                 : 'widgets.gallery.itemActions.upscale.scaleSuffix',
               { scale: factor }
             )}
-            scale={factor === nativeScale ? 'native' : factor}
+            scale={!isVideo && factor === nativeScale ? 'native' : factor}
             upscaler={upscaler}
           />
         ))
@@ -693,7 +715,7 @@ const ModelOnlyUpscaleFactorItem = ({
   scale,
   upscaler,
 }: {
-  image: GalleryImage;
+  image: GalleryImage | GalleryVideoItem;
   label: string;
   scale: number | 'native';
   upscaler: SpandrelModelConfig;
@@ -709,7 +731,10 @@ const ModelOnlyUpscaleFactorItem = ({
       .then(({ queueModelOnlyUpscale }) =>
         queueModelOnlyUpscale({
           commands,
-          image: { height: image.height, image_name: image.imageName, width: image.width },
+          input:
+            'imageName' in image
+              ? { height: image.height, image_name: image.imageName, width: image.width }
+              : { height: image.height, video_name: image.name, width: image.width },
           owner,
           projectId,
           scale,
@@ -723,7 +748,7 @@ const ModelOnlyUpscaleFactorItem = ({
           commands.notifications.add({ kind: 'error', title: t('widgets.gallery.itemActions.upscale.loadFailed') });
         }
       });
-  }, [commands, image.height, image.imageName, image.width, projectId, scale, t, upscaler]);
+  }, [commands, image, projectId, scale, t, upscaler]);
 
   return (
     <Menu.Item value={`upscale-model-only-${upscaler.key}-${scale}`} onClick={handleClick}>

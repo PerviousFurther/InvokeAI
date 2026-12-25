@@ -85,7 +85,11 @@ const renderShell = async (region: 'bottom' | 'left' | 'right') => {
     throw new Error('panel frame did not render a resize handle');
   }
 
-  return separator;
+  const bounds = separator.closest('[role="group"]')!.getBoundingClientRect();
+  const startSizePx = Math.round(region === 'bottom' ? bounds.height : bounds.width);
+  // A responsive panel's drag origin is ready once the handle reflects the measured size.
+  await vi.waitFor(() => expect(separator.getAttribute('aria-valuenow')).toBe(String(startSizePx)));
+  return { separator, startSizePx };
 };
 
 const drag = async (separator: Element, axis: 'clientX' | 'clientY', delta: number) => {
@@ -133,28 +137,26 @@ afterEach(async () => {
 
 describe('drag-to-collapse against the real aggregate', () => {
   it('collapses the left panel and unmounts it', async () => {
-    const separator = await renderShell('left');
-    const startSizePx = getRegion('left').sizePx;
+    const { separator, startSizePx } = await renderShell('left');
 
     await drag(separator, 'clientX', 260 - startSizePx);
 
     expect(getRegion('left').isCollapsed).toBe(true);
-    expect(getRegion('left').sizePx).toBe(startSizePx);
+    expect(getRegion('left').sizePx).toBe(0);
     expect(host?.querySelector('[data-testid="collapsed"]')).not.toBeNull();
   });
 
   it('collapses the right panel, whose axis runs the other way', async () => {
-    const separator = await renderShell('right');
-    const startSizePx = getRegion('right').sizePx;
+    const { separator, startSizePx } = await renderShell('right');
 
     await drag(separator, 'clientX', startSizePx - 260);
 
     expect(getRegion('right').isCollapsed).toBe(true);
+    expect(getRegion('right').sizePx).toBe(0);
   });
 
   it('collapses the bottom strip against its own floor', async () => {
-    const separator = await renderShell('bottom');
-    const startSizePx = getRegion('bottom').sizePx;
+    const { separator, startSizePx } = await renderShell('bottom');
 
     await drag(separator, 'clientY', startSizePx - 10);
 
@@ -162,8 +164,7 @@ describe('drag-to-collapse against the real aggregate', () => {
   });
 
   it('resizes without collapsing when the drag stops at the floor', async () => {
-    const separator = await renderShell('left');
-    const startSizePx = getRegion('left').sizePx;
+    const { separator, startSizePx } = await renderShell('left');
 
     await drag(separator, 'clientX', 340 - startSizePx);
 

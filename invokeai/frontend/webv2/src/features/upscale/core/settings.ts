@@ -569,6 +569,7 @@ export const createDefaultUpscaleWidgetValues = (models: readonly ModelConfig[] 
     clipSkip: 0,
     creativity: 0,
     inputImage: null,
+    inputVideo: null,
     loras: [],
     mode: 'refine',
     model,
@@ -602,6 +603,19 @@ export const normalizeUpscaleWidgetValues = (value: unknown): UpscaleWidgetValue
   }
 
   const defaults = createDefaultUpscaleWidgetValues();
+  const inputImage = isUpscaleImage(value.inputImage) ? value.inputImage : null;
+  const video = value.inputVideo;
+  const inputVideo =
+    !inputImage &&
+    isRecord(video) &&
+    typeof video.video_name === 'string' &&
+    video.video_name &&
+    isFiniteNumber(video.width) &&
+    video.width > 0 &&
+    isFiniteNumber(video.height) &&
+    video.height > 0
+      ? { video_name: video.video_name, width: video.width, height: video.height }
+      : null;
 
   return {
     batchCount: sanitizeBatchCount(value.batchCount),
@@ -624,14 +638,10 @@ export const normalizeUpscaleWidgetValues = (value: unknown): UpscaleWidgetValue
       : null,
     clipSkip: isFiniteNumber(value.clipSkip) ? value.clipSkip : defaults.clipSkip,
     creativity: isFiniteNumber(value.creativity) ? value.creativity : defaults.creativity,
-    inputImage:
-      value.inputImage === null || value.inputImage === undefined
-        ? null
-        : isUpscaleImage(value.inputImage)
-          ? value.inputImage
-          : null,
+    inputImage,
+    inputVideo,
     loras: normalizeLoras(value.loras),
-    mode: normalizeUpscaleMode(value.mode),
+    mode: inputVideo ? 'model-only' : normalizeUpscaleMode(value.mode),
     model: isMainModelConfig(value.model) ? value.model : null,
     negativePrompt: typeof value.negativePrompt === 'string' ? value.negativePrompt : defaults.negativePrompt,
     negativePromptEnabled:
@@ -780,13 +790,26 @@ const getModelOnlyValidationIssues = (
 ): UpscaleValidationIssue[] => {
   const issues: UpscaleValidationIssue[] = [];
 
-  if (!values.inputImage) {
-    issues.push({ message: 'Upscale needs an input image. Upload one or send one from Gallery.', section: 'source' });
+  if (!values.inputImage && !values.inputVideo) {
+    issues.push({
+      message: 'Upscale needs an image or video. Upload one or send one from Gallery.',
+      section: 'source',
+    });
   }
   if (!values.upscaleModel) {
     issues.push({ message: 'Upscale needs a Spandrel image-to-image model.', section: 'source' });
   }
-  addRangeIssue(issues, 'source', 'Scale', values.scale, UPSCALE_SCALE_MIN, UPSCALE_SCALE_MAX);
+  if (values.inputVideo) {
+    addRangeIssue(issues, 'source', 'Scale', values.scale, 1.5, 4);
+    if (values.scale >= 1.5 && values.scale <= 4 && !Number.isInteger(2 * values.scale)) {
+      issues.push({ message: 'Video scale must use 0.5× increments.', section: 'source' });
+    }
+    if (getSpandrelNativeScale(values.upscaleModel) === 1) {
+      issues.push({ message: 'Video requires a model with at least 2× native scale.', section: 'source' });
+    }
+  } else {
+    addRangeIssue(issues, 'source', 'Scale', values.scale, UPSCALE_SCALE_MIN, UPSCALE_SCALE_MAX);
+  }
 
   if (models && values.upscaleModel) {
     const installed = models.find((model) => model.key === values.upscaleModel?.key);
@@ -1043,9 +1066,13 @@ export const getModelOnlyUpscaleFactors = (model: SpandrelModelConfig): number[]
 
 /** Refine: input times Scale, floored to the pass grid. Model only: Spandrel's frame, or the input for a 1x model. */
 export const getUpscaleOutputDimensions = (
-  image: Pick<ImageWithDims, 'width' | 'height'>,
+  image: Pick<ImageWithDims, 'width' | 'height'> & { video_name?: string },
   values: Pick<UpscaleWidgetValues, 'mode' | 'model' | 'scale' | 'upscaleModel'>
 ): { width: number; height: number } => {
+  if (image.video_name) {
+    const even = (n: number) => Math.max(2, 2 * Math.round((n * values.scale) / 2));
+    return { width: even(image.width), height: even(image.height) };
+  }
   if (values.mode === 'model-only') {
     const scale = getSpandrelNativeScale(values.upscaleModel) === 1 ? 1 : values.scale;
 
@@ -1072,8 +1099,15 @@ export const isUpscaleBatchCountFixed = (values: Record<string, unknown>): boole
   normalizeUpscaleMode(values.mode) === 'model-only';
 
 /** The metadata read must be of the current input, or the result would carry another image's metadata. */
-export const isUpscaleSourceMetadataCurrent = (values: UpscaleWidgetValues, sourceImageName: string | undefined) =>
-  values.mode !== 'model-only' || (values.inputImage !== null && sourceImageName === values.inputImage.image_name);
+export const isUpscaleSourceMetadataCurrent = (
+  values: UpscaleWidgetValues,
+  sourceImageName: string | undefined,
+  sourceVideoName?: string
+) =>
+  values.mode !== 'model-only' ||
+  (values.inputVideo
+    ? values.inputVideo.video_name === sourceVideoName
+    : values.inputImage !== null && sourceImageName === values.inputImage.image_name);
 
 /** Null when Model only's metadata was read for another image. Model only carries no prompt, a fixed seed, one run. */
 export const resolveUpscaleSubmissionValues = (
@@ -1081,12 +1115,14 @@ export const resolveUpscaleSubmissionValues = (
   {
     promptDraft,
     sourceImageName,
+    sourceVideoName,
   }: {
     promptDraft: Pick<ProjectPromptDraft, 'negativePrompt' | 'negativePromptEnabled' | 'positivePrompt'>;
     sourceImageName: string | undefined;
+    sourceVideoName?: string;
   }
 ): UpscaleWidgetValues | null => {
-  if (!isUpscaleSourceMetadataCurrent(values, sourceImageName)) {
+  if (!isUpscaleSourceMetadataCurrent(values, sourceImageName, sourceVideoName)) {
     return null;
   }
 

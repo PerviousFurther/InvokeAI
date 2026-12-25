@@ -56,7 +56,14 @@ vi.mock('@features/gallery/queries', () => ({
 }));
 vi.mock('@workbench/image-actions/revealGalleryItem', () => ({ revealGalleryItem }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
-vi.mock('@workbench/settings/store', () => ({ useWorkbenchPreferenceSelector: () => false }));
+vi.mock('@workbench/settings/store', () => {
+  const preferences = { showPromptSyntaxHighlighting: false, videoPresets: [] };
+  return {
+    getWorkbenchPreferences: () => preferences,
+    patchWorkbenchPreferences: vi.fn(),
+    useWorkbenchPreferenceSelector: (select: (value: typeof preferences) => unknown) => select(preferences),
+  };
+});
 vi.mock('@workbench/useOpenWorkbenchWidget', () => ({ useOpenWorkbenchWidget: () => openWorkbenchWidget }));
 /** The active project's widget instances, read by the adapter's project selectors. */
 let widgetInstances: Record<string, unknown> = {};

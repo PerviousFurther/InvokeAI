@@ -1,7 +1,7 @@
 ---
 title: MOSS-Image
 description: Generieren und bearbeiten Sie Bilder mit MOSS-Image Base und SFT von OpenMOSS, aus den Diffusers-Pipelines oder einem Einzeldatei-Transformer, einschließlich JSON-Layout-Prompts, Layouts aus Canvas-Regionen und einem Prompt-Enhancer.
-lastUpdated: 2026-11-14
+lastUpdated: 2026-12-12
 sidebar:
   order: 8
 ---
@@ -330,6 +330,16 @@ Gewichten, statt mit ihnen verschmolzen zu werden.
   nicht lädt; die LoRA allein bringt daher nur eine teilweise Beschleunigung.
 - Eine ältere Version von InvokeAI hat MOSS-Image-LoRAs als Z-Image-LoRAs oder als unbekannte Modelle registriert. Wählen Sie eine im
   Model Manager aus und verwenden Sie **Re-identify model**.
+
+## Details mit ADetailer verfeinern
+
+Wählen Sie MOSS-Image aus, öffnen Sie im Generate-Panel **ADetailer** und klicken Sie auf **Add detail pass**. Die Einstellungen gelten für Generate und Canvas. Jeder Durchgang sucht Bildbereiche, verfeinert die Ausschnitte und fügt sie wieder ein. Ohne Treffer bleibt das Bild unverändert.
+
+- Wählen Sie für Gesichter oder Hände den entsprechenden YOLO-Detektor. Für andere Details wählen Sie **Grounding DINO + SAM 2** und geben eine kurze Zielbeschreibung wie `eyes`, `embroidered jacket` oder `street sign` ein. Die Erkennung findet sichtbare Objekte. Sie liest oder prüft keine Schrift. Für einen bestimmten Wortlaut verwenden Sie eine [Textregion](#layout-with-canvas-regions).
+- Beschreiben Sie in **Detail prompt** das gewünschte Ergebnis für den Ausschnitt. Bei leerem Feld gilt der Hauptprompt oder die Bildbeschreibung aus einem JSON-Layout. Senken Sie **Denoising strength**, um mehr vom Original zu erhalten.
+- Neue Durchgänge verwenden MOSS-Image mit **1024 px**. Für ein anderes Modell wählen Sie im jeweiligen Durchgang eine vollständig installierte **SD 1**- oder **SDXL**-Pipeline im Diffusers-Format. Das Hauptbild erzeugt weiterhin MOSS-Image. Mit **Use MOSS-Image** wechseln Sie zurück, auch wenn Sie das andere Modell entfernt haben.
+
+Beim ersten Durchgang werden die gewählten Detektoren heruntergeladen. Sie können bis zu drei Durchgänge mit jeweils bis zu vier Bildbereichen hinzufügen.
 
 ## Upscaling
 

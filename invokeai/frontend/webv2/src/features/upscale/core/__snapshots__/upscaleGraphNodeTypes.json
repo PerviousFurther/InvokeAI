@@ -1600,6 +1600,24 @@
         "image"
       ]
     },
+    "spandrel_video_upscale": {
+      "inputs": [],
+      "literalInputs": {
+        "is_intermediate": [
+          false
+        ],
+        "metadata": [],
+        "scale": [
+          4
+        ],
+        "spandrel_model": [],
+        "use_cache": [
+          false
+        ],
+        "video": []
+      },
+      "outputs": []
+    },
     "string": {
       "inputs": [],
       "literalInputs": {

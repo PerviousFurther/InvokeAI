@@ -127,7 +127,7 @@ def test_custom_node_routes_cannot_hijack_core_or_frontend(tmp_path: Path) -> No
 
 
 def test_trusted_static_files_snapshot_serves_original_directories(tmp_path: Path) -> None:
-    from invokeai.app.api.no_cache_staticfiles import NoCacheStaticFiles
+    from invokeai.app.api.frontend import FrontendStaticFiles
     from invokeai.app.api.trusted_routes import TrustedRouteGuard, get_original_frontend, snapshot_core_routes
 
     trusted_root = tmp_path / "trusted"
@@ -149,8 +149,8 @@ def test_trusted_static_files_snapshot_serves_original_directories(tmp_path: Pat
     (late_root / "guide.css").write_text("late docs")
 
     app = FastAPI()
-    ui = NoCacheStaticFiles(directory=trusted_root, html=True)
-    static = NoCacheStaticFiles(directory=docs_root)
+    ui = FrontendStaticFiles(directory=trusted_root, html=True)
+    static = FrontendStaticFiles(directory=docs_root)
     ui_mount = Mount("/", app=ui, name="ui")
     static_mount = Mount("/static", app=static, name="static")
     app.router.routes.extend([static_mount, ui_mount])
@@ -189,9 +189,7 @@ def test_trusted_static_files_snapshot_serves_original_directories(tmp_path: Pat
                 response = await request(path)
                 assert response.status_code == 200
                 assert response.text == expected
-                assert "no-store" in response.headers["cache-control"]
-                assert response.headers["pragma"] == "no-cache"
-                assert response.headers["expires"] == "0"
+                assert response.headers["cache-control"] == "no-cache"
 
     asyncio.run(exercise())
 

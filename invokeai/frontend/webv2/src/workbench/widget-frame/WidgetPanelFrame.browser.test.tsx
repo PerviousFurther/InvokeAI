@@ -10,6 +10,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 
 const frameMocks = vi.hoisted(() => ({
   setRegionCollapsed: vi.fn(),
@@ -119,6 +120,36 @@ afterEach(async () => {
 });
 
 describe('WidgetPanelFrame resize', () => {
+  it('uses the responsive width as the resize origin until the user sets a width', async () => {
+    const { innerHeight, innerWidth } = window;
+    try {
+      await page.viewport(1366, 768);
+      frameMocks.sizePx = 0;
+      const left = await renderFrame();
+      await vi.waitFor(() => expect(left.getAttribute('aria-valuenow')).toBe('380'));
+      await interact(() => left.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' })));
+      expect(frameMocks.setRegionSize).toHaveBeenCalledExactlyOnceWith('left', 396);
+
+      const right = await renderFrame('right');
+      await vi.waitFor(() => expect(right.getAttribute('aria-valuenow')).toBe('350'));
+      await holdDrag(right, -40);
+      await interact(() => window.dispatchEvent(pointer('pointerup', { clientX: -40 }, 0)));
+      expect(frameMocks.setRegionSize).toHaveBeenLastCalledWith('right', 390);
+      await nextFrame();
+
+      await page.viewport(1920, 1080);
+      await vi.waitFor(() => expect(right.getAttribute('aria-valuenow')).toBe('450'));
+      frameMocks.sizePx = 450;
+      await renderFrame('right');
+      await page.viewport(1366, 768);
+      await nextFrame();
+      expect(right.parentElement!.parentElement!.getBoundingClientRect().width).toBe(450);
+      expect(frameMocks.setRegionSize).toHaveBeenCalledTimes(2);
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
+  });
+
   it('previews the collapse by closing the panel on screen', async () => {
     const separator = await renderFrame();
     const frame = separator.parentElement!.parentElement!;

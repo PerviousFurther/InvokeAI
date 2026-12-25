@@ -34,7 +34,10 @@ from invokeai.app.invocations.ltx2.ltx2_extend_conditioning import (
     LTX2ExtendConditioningInvocation,
 )
 from invokeai.app.invocations.ltx2.ltx2_ideal_dimensions import LTX2IdealDimensionsInvocation
-from invokeai.app.invocations.ltx2.ltx2_latent_upsample import LTX2LatentUpsampleInvocation
+from invokeai.app.invocations.ltx2.ltx2_latent_upsample import (
+    LTX2LatentUpsampleInvocation,
+    LTX2TemporalLatentUpsampleInvocation,
+)
 from invokeai.app.invocations.ltx2.ltx2_model_loader import LTX2ModelLoaderInvocation
 from invokeai.app.invocations.ltx2.ltx2_video_conditioning import LTX2VideoConditioningInvocation
 from invokeai.app.invocations.model import (
@@ -56,7 +59,7 @@ from invokeai.backend.ltx2.denoise import build_denoise_state
 from invokeai.backend.ltx2.image_conditioning import fit_to_canvas, recompress_h264
 from invokeai.backend.ltx2.packing import audio_latent_count, latent_frame_count, validate_num_frames
 from invokeai.backend.model_manager.configs.main import Main_Diffusers_LTX2_Config
-from invokeai.backend.model_manager.taxonomy import BaseModelType, LTX2VariantType, ModelFormat, ModelType
+from invokeai.backend.model_manager.taxonomy import BaseModelType, LTX2VariantType, ModelFormat, ModelType, SubModelType
 from invokeai.backend.stable_diffusion.diffusion.conditioning_data import LTX2ConditioningInfo
 from invokeai.backend.util.devices import TorchDevice
 
@@ -208,6 +211,7 @@ def test_the_model_loader_refuses_a_components_only_folder_as_the_model() -> Non
 def test_the_model_loader_takes_a_gguf_transformer_with_its_component_folder() -> None:
     """A GGUF build is a single-file transformer like the safetensors ones: its components come from the
     folder, and its variant still picks the schedule."""
+    from invokeai.app.services.shared.graph import Graph, GraphExecutionState
     from invokeai.backend.model_manager.configs.gemma4_encoder import Gemma4Encoder_Gemma4Encoder_LTX2_Config
     from invokeai.backend.model_manager.configs.main import Main_GGUF_LTX2_Config
 
@@ -230,9 +234,17 @@ def test_the_model_loader_takes_a_gguf_transformer_with_its_component_folder() -
 
     output = node.invoke(context)
 
+    assert output.temporal_latent_upsampler.latent_upsampler.key == "components"
+    assert output.temporal_latent_upsampler.latent_upsampler.submodel_type is SubModelType.TemporalLatentUpsampler
     assert output.transformer.variant == LTX2VariantType.Distilled.value
     assert output.transformer.transformer.key == "transformer"
     assert output.vae.vae.key == "components" and output.text_encoder.connectors.key == "components"
+
+    legacy = GraphExecutionState(graph=Graph(), results={"loader": output}).model_dump_json(
+        exclude={"results": {"loader": {"temporal_latent_upsampler"}}}
+    )
+    assert "temporal_latent_upsampler" not in legacy
+    assert GraphExecutionState.model_validate_json(legacy).results["loader"] == output
 
 
 def test_the_model_loader_refuses_a_model_from_another_architecture() -> None:
@@ -421,7 +433,8 @@ def test_the_upscaler_refuses_latents_that_are_not_one_ltx2_clip() -> None:
         node.invoke(context)
 
 
-def test_the_upscaler_hands_the_network_raw_latents_and_returns_normalized_ones(monkeypatch) -> None:
+@pytest.mark.parametrize("temporal", [False, True])
+def test_the_upscaler_hands_the_network_raw_latents_and_returns_normalized_ones(monkeypatch, temporal: bool) -> None:
     """The scale conversion is the whole reason the VAE is wired into this node: the upscaler was
     trained on the VAE's own latent scale while the transformer reads normalized latents. Swapping
     the two conversions, or dropping either, leaves a wildly mis-scaled latent that only shows up as
@@ -446,6 +459,8 @@ def test_the_upscaler_hands_the_network_raw_latents_and_returns_normalized_ones(
 
         def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
             seen["input"] = hidden_states.detach().clone()
+            if temporal:
+                return hidden_states.repeat_interleave(2, dim=2)[:, :, 1:]
             return hidden_states.repeat_interleave(2, dim=-1).repeat_interleave(2, dim=-2)
 
     upsampler = StubUpsampler()
@@ -471,16 +486,23 @@ def test_the_upscaler_hands_the_network_raw_latents_and_returns_normalized_ones(
     context.models.load.side_effect = load
     monkeypatch.setattr(TorchDevice, "choose_torch_device", staticmethod(lambda: torch.device("cpu")))
 
-    node = LTX2LatentUpsampleInvocation(
+    cls = LTX2TemporalLatentUpsampleInvocation if temporal else LTX2LatentUpsampleInvocation
+    identifier = _identifier("upsampler")
+    identifier.submodel_type = SubModelType.TemporalLatentUpsampler if temporal else SubModelType.LatentUpsampler
+    node = cls(
         id="upsample",
         video_latents=LatentsField(latents_name="latents"),
-        latent_upsampler=LTX2LatentUpsamplerField(latent_upsampler=_identifier("upsampler")),
+        latent_upsampler=LTX2LatentUpsamplerField(latent_upsampler=identifier),
         vae=VAEField(vae=_identifier("vae")),
     )
     output = node.invoke(context)
 
     # In: denormalized to the VAE's own scale. Out: back on the transformer's.
     torch.testing.assert_close(seen["input"], normalized_in * std / scaling_factor + mean)
+    if temporal:
+        torch.testing.assert_close(seen["saved"], normalized_in[:, :, [0, 1, 1]])
+        assert (output.width, output.height, output.num_frames) == (6 * 32, 4 * 32, 17)
+        return
     torch.testing.assert_close(
         seen["saved"],
         (seen["input"].repeat_interleave(2, dim=-1).repeat_interleave(2, dim=-2) - mean) * scaling_factor / std,

@@ -3,7 +3,13 @@ import { dirname, resolve } from 'node:path';
 import process from 'node:process';
 import { chromium } from 'playwright';
 
-import { observeBrowserDiagnostics, waitForRenderedMedia, runSustainedWorkload } from './browser-validation.mjs';
+import {
+  openLayoutPresets,
+  layoutPresetItem,
+  observeBrowserDiagnostics,
+  waitForRenderedMedia,
+  runSustainedWorkload,
+} from './browser-validation.mjs';
 import { startMockBackend } from './mock-backend.mjs';
 import {
   BROWSER_RESOURCE_METRIC_KEYS,
@@ -257,8 +263,9 @@ const measureLayoutReturnSwitch = async (page, fixture) => {
     return 0;
   }
 
-  const homeTab = page.getByRole('tab', { exact: true, name: fixture.layoutPreset });
-  const awayTab = page.getByRole('tab', { exact: true, name: fixture.layoutReturnPreset });
+  await openLayoutPresets(page);
+  const homeTab = layoutPresetItem(page, fixture.layoutPreset);
+  const awayTab = layoutPresetItem(page, fixture.layoutReturnPreset);
   await awayTab.waitFor({ timeout: 10_000 });
 
   await page.evaluate((markName) => {
@@ -268,6 +275,7 @@ const measureLayoutReturnSwitch = async (page, fixture) => {
   await waitForSemanticMark(page, fixture.layoutReturnReadyMark);
   await settleMainThread(page);
 
+  await openLayoutPresets(page);
   const interactionMark = `invokeai:interaction:${fixture.id}:${fixture.stateProfile}:layout-return-switch`;
   await page.evaluate(
     ({ interactionMarkName, readyMark }) => {
@@ -380,8 +388,11 @@ const runSample = async (browser, fixture, sample) => {
         context: `${fixture.id}/${fixture.stateProfile} before activation`,
         getRequested: () => scripts,
       });
+      if (fixture.layoutPreset) {
+        await openLayoutPresets(page);
+      }
       const activationTrigger = fixture.layoutPreset
-        ? page.getByRole('tab', { exact: true, name: fixture.layoutPreset })
+        ? layoutPresetItem(page, fixture.layoutPreset)
         : page.getByRole('button', { name: /^Center view:/ });
       await activationTrigger.waitFor({ timeout: 10_000 });
       const beforeActivation = await resourceCollector.settle();
@@ -418,13 +429,13 @@ const runSample = async (browser, fixture, sample) => {
           }
 
           const observer = new MutationObserver(() => {
-            if (target.getAttribute('aria-selected') === 'true') {
+            if (target.getAttribute('aria-checked') === 'true') {
               performance.mark(ackMarkName);
               observer.disconnect();
             }
           });
 
-          observer.observe(target, { attributes: true, attributeFilter: ['aria-selected'] });
+          observer.observe(target, { attributes: true, attributeFilter: ['aria-checked'] });
         },
         {
           ackMarkName: ackMark,
@@ -435,8 +446,7 @@ const runSample = async (browser, fixture, sample) => {
       );
       await activationTarget.click();
       if (fixture.layoutPreset) {
-        const activationElement = await activationTarget.elementHandle();
-        await page.waitForFunction((element) => element?.getAttribute('aria-selected') === 'true', activationElement, {
+        await page.waitForFunction((mark) => performance.getEntriesByName(mark, 'mark').length > 0, ackMark, {
           timeout: 10_000,
         });
       } else {

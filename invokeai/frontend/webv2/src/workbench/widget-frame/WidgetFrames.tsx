@@ -49,9 +49,8 @@ export const WidgetPanelFrame = ({
   const { layout } = useWorkbenchCommands();
   const isLeft = region === 'left';
   const isBottom = region === 'bottom';
-  // Clamped at render, not just on commit, so a persisted size from before a bounds change heals on screen immediately
-  // instead of on the next resize.
-  const displaySizePx = clampPanelSize(region, regionState.sizePx);
+  const autoWidth = !isBottom && regionState.sizePx === 0;
+  const preferredWidth = isLeft ? 'clamp(380px, 27.5vw, 450px)' : 'clamp(350px, 25vw, 450px)';
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [measuredSizePx, setMeasuredSizePx] = useState<number | null>(null);
   // Side widths are preferences the viewport may squeeze; drags, keyboard floors, and ARIA use the rendered width.
@@ -77,6 +76,8 @@ export const WidgetPanelFrame = ({
     },
     [isBottom]
   );
+  // Auto widths have no stored drag origin. Start gestures from the measured panel.
+  const displaySizePx = clampPanelSize(region, autoWidth ? (measuredSizePx ?? 450) : regionState.sizePx);
   const visibleSizePx = measuredSizePx === null ? displaySizePx : Math.min(measuredSizePx, displaySizePx);
   const { max: maxPanelSizePx, min: minPanelSizePx } = getPanelSizeBounds(region);
   const focusRegionProps = useFocusRegionProps(region);
@@ -130,7 +131,7 @@ export const WidgetPanelFrame = ({
       h={isBottom ? `${displaySizePx}px` : 'full'}
       minW="0"
       ref={bindFrame}
-      w={isBottom ? 'full' : `${displaySizePx}px`}
+      w={isBottom ? 'full' : autoWidth ? preferredWidth : `${displaySizePx}px`}
       {...focusRegionProps}
     >
       {isLeft ? null : handle}

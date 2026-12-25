@@ -404,3 +404,59 @@ it('formats CFG schedule arrays cleanly and omits malformed or empty arrays', ()
   expect(values(parsePreviewMetadata({ cfg_scale: [7, 'bad'] }, image))).toEqual({});
   expect(values(parsePreviewMetadata({ cfg_scale: [7, Number.NaN] }, image))).toEqual({});
 });
+
+it('summarizes controls, detail passes and transparent output without exposing serialized settings', () => {
+  const record = {
+    generate_controls: JSON.stringify([
+      {
+        id: 'control',
+        kind: 'controlnet',
+        model: { base: 'sdxl', type: 'controlnet', key: 'model', name: 'Outline' },
+        imageName: 'edges.png',
+        weight: 0.6,
+        beginEndStepPct: [0.1, 0.8],
+        isEnabled: true,
+      },
+    ]),
+    adetailer: JSON.stringify([
+      { detector: 'face', resolution: 512, strength: 0.4, detailPrompt: 'eyes', isEnabled: true },
+      { detector: 'grounding_dino', target: 'buttons', resolution: 768, strength: 0.25, isEnabled: true },
+    ]),
+    layer_diffusion_enabled: true,
+  };
+  expect(values(parsePreviewMetadata(record, image))).toEqual({
+    generate_controls: 'Outline · edges.png · Weight 0.6 · Steps 0.1–0.8',
+    adetailer:
+      'Face · YOLOv8n · 512 px · Denoising strength 0.4 · eyes\nGrounding DINO + SAM 2 · buttons · 768 px · Denoising strength 0.25',
+    layer_diffusion_enabled: 'On',
+  });
+  expect(parsePreviewMetadata({ generate_controls: '[{}]', adetailer: '{bad' }, image)).toEqual([]);
+});
+
+it('identifies native and external MOSS detail models per pass', () => {
+  const adetailer = JSON.stringify([
+    { detector: 'face', isEnabled: true },
+    {
+      detector: 'hand',
+      isEnabled: true,
+      externalModel: { key: 'detail', type: 'main', name: 'Portrait', base: 'sdxl', format: 'diffusers' },
+    },
+  ]);
+  const result = values(parsePreviewMetadata({ generation_mode: 'moss_image_txt2img', adetailer }, image));
+  expect(result.adetailer).toMatch(/Face .*MOSS-Image.*\nHand .*Portrait/);
+});
+
+it('shows video postprocessing with the selected model, scale and temporal settings', () => {
+  const record = {
+    video_upscale_model: { key: 'v', name: 'Film Upscaler' },
+    video_upscale_scale: 1.5,
+    ltx2_temporal_upsample: true,
+    ltx2_two_stage: false,
+  };
+  expect(values(parsePreviewMetadata(record, video))).toEqual({
+    video_upscale_model: 'Film Upscaler',
+    video_upscale_scale: '1.5×',
+    ltx2_temporal_upsample: 'On',
+    ltx2_two_stage: 'Off',
+  });
+});

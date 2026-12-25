@@ -4,6 +4,7 @@ import type { ComponentSlotPolicy, ReferenceVisionComponents, SupportedGenerateB
 import type { GenerateComponentValueKey } from './componentSlots';
 import type {
   ComponentModelConfig,
+  DetailerPass,
   ExternalImageGeneratorModelConfig,
   ExternalImageSize,
   GenerateModelConfig,
@@ -420,6 +421,62 @@ export const recallTunedSettingsFor = (base: SupportedGenerateBase, shape: Model
     width: clampDimension(defaults.width + grid, grid),
   });
 
+  if (base === 'sd-1') {
+    settings.controls = [
+      {
+        id: 'control',
+        isEnabled: true,
+        imageName: 'edges.png',
+        original: { imageName: 'original.png' },
+        kind: 'controlnet',
+        model: { base, key: 'edges', name: 'Edges', type: 'controlnet' },
+        weight: 0.6,
+        beginEndStepPct: [0.1, 0.9],
+        controlMode: 'more_control',
+      },
+    ];
+  }
+  // One latent family per mask path (SD, MOSS, FLUX, Qwen-Image), with picks of another family's model for a pass.
+  if (base === 'sd-1' || base === 'moss-image' || base === 'flux' || base === 'qwen-image') {
+    const face: DetailerPass = {
+      detector: 'face',
+      isEnabled: true,
+      confidence: 0.35,
+      detailPrompt: 'eyes',
+      target: 'face',
+      maxDetections: 2,
+      padding: 48,
+      resolution: 512,
+      strength: 0.4,
+    };
+    settings.adetailer = [face];
+    if (base === 'flux' || base === 'qwen-image') {
+      const externalModel: MainModelConfig = {
+        base: base === 'flux' ? 'sdxl' : 'moss-image',
+        format: 'diffusers',
+        key: 'detailer',
+        name: 'Detailer',
+        type: 'main',
+        hash: 'detail-hash',
+      };
+      settings.adetailer.push({ ...face, detector: 'hand', target: 'hand', detailPrompt: 'fingers', externalModel });
+    }
+    if (base === 'moss-image') {
+      const externalModel: MainModelConfig = {
+        base: model.format === 'diffusers' ? 'sdxl' : 'sd-1',
+        format: 'diffusers',
+        key: 'detailer',
+        name: 'Detailer',
+        type: 'main',
+        hash: 'detail-hash',
+      };
+      if (model.format === 'diffusers') {
+        face.externalModel = externalModel;
+      } else {
+        settings.adetailer.push({ ...face, detector: 'hand', target: 'hand', detailPrompt: 'fingers', externalModel });
+      }
+    }
+  }
   return {
     label: `${base} / ${shape.label}`,
     model,
@@ -436,6 +493,8 @@ export const recallCatalogFor = (model: GenerateModelConfig, settings: GenerateS
       return component ? [component] : [];
     }),
     ...settings.loras.map((lora) => lora.model),
+    ...(settings.controls ?? []).map((control) => ({ ...control.model })),
+    ...(settings.adetailer ?? []).flatMap(({ externalModel }) => (externalModel ? [externalModel] : [])),
     ...(settings.refinerModel ? [settings.refinerModel] : []),
     ...settings.referenceImages.flatMap(({ config }): ComponentModelConfig[] =>
       'model' in config && config.model ? [config.model] : []

@@ -24,6 +24,7 @@ import { GenerateDimensionFields } from './GenerateDimensionFields';
 const harness = vi.hoisted(() => ({
   aspectRatioPresets: [] as { height: number; id: string; label: string; width: number }[],
   invocationSourceId: 'generate',
+  sectionsOpen: { dimensions: true } as Record<string, boolean>,
 }));
 
 vi.mock('./GenerationUiContext', () => ({
@@ -44,7 +45,7 @@ vi.mock('./GenerationUiContext', () => ({
     },
     models: { getBaseLabel: (base: string) => ({ 'sd-1': 'SD 1.x', sdxl: 'SDXL' })[base] ?? base },
     project: { invocationSourceId: harness.invocationSourceId },
-    sectionPreferences: { sectionsOpen: { dimensions: true }, setSectionsOpen: vi.fn() },
+    sectionPreferences: { sectionsOpen: harness.sectionsOpen, setSectionsOpen: vi.fn() },
   }),
 }));
 
@@ -163,6 +164,25 @@ afterEach(async () => {
   harness.aspectRatioPresets = [];
   harness.invocationSourceId = 'generate';
   await unmountAndReset();
+});
+
+it('starts folded in a short window unless the user has chosen to keep Size open', async () => {
+  const { innerHeight, innerWidth } = window;
+  try {
+    await page.viewport(1366, 768);
+    harness.sectionsOpen = {};
+    await render({ height: 512, width: 768 });
+    const trigger = () => host!.querySelector('[data-generate-section="dimensions"] [data-part="trigger"]');
+    expect(trigger()?.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger()?.textContent).toContain('768×512');
+    await unmountAndReset();
+    harness.sectionsOpen = { dimensions: true };
+    await render({});
+    expect(trigger()?.getAttribute('aria-expanded')).toBe('true');
+  } finally {
+    harness.sectionsOpen = { dimensions: true };
+    await page.viewport(innerWidth, innerHeight);
+  }
 });
 
 describe('GenerateDimensionFields size preview handle', () => {

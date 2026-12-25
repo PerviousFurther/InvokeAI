@@ -1177,6 +1177,79 @@ describe('recall offered for a single recallable delta', () => {
   );
 });
 
+describe('MOSS-Image detail pass recall', () => {
+  const model: MainModelConfig = {
+    base: 'moss-image',
+    key: 'moss',
+    name: 'MOSS-Image',
+    type: 'main',
+    format: 'diffusers',
+  };
+  const externalModel = { ...sd1Model, format: 'diffusers', hash: 'detail' };
+  const metadata = {
+    adetailer: JSON.stringify([
+      { detector: 'face', isEnabled: true },
+      { detector: 'hand', externalModel, isEnabled: true },
+    ]),
+  };
+  const inputs = {
+    currentValues: createValues({ model, modelKey: model.key }),
+    image,
+    metadata,
+    supportedModels: [model],
+    vaeModels: [],
+  };
+
+  it('restores native and external passes in order with the current installation key', () => {
+    const installed = { ...externalModel, key: 'reinstalled' };
+    const models = [model, installed];
+    expect(getImageRecallCapabilities({ ...inputs, models })).toMatchObject({ all: true, remix: true });
+    const result = buildImageRecallSettings({ ...inputs, models, kind: 'all', mayBeWorkflowRun: false });
+    expect(result?.values.adetailer?.[0]?.externalModel).toBeUndefined();
+    expect(result?.values.adetailer).toMatchObject([
+      { detector: 'face' },
+      { detector: 'hand', externalModel: installed },
+    ]);
+  });
+
+  it('keeps an unavailable pick explicit instead of substituting native weights', () => {
+    const result = buildImageRecallSettings({ ...inputs, models: [model], kind: 'remix', mayBeWorkflowRun: false });
+    expect(result?.values.adetailer?.[1]?.externalModel).toMatchObject({ ...externalModel, is_missing: true });
+  });
+});
+
+describe('cross-family detail pass recall', () => {
+  const model: MainModelConfig = { base: 'flux', key: 'flux', name: 'FLUX dev', type: 'main' };
+  const externalModel = { base: 'sdxl', key: 'sdxl-detail', name: 'SDXL detail', type: 'main', format: 'diffusers' };
+  const inputs = {
+    currentValues: createValues({ model, modelKey: model.key }),
+    image,
+    metadata: {
+      model,
+      generation_mode: 'flux_txt2img',
+      adetailer: JSON.stringify([{ detector: 'face', externalModel, isEnabled: true }]),
+    },
+    supportedModels: [model],
+    vaeModels: [],
+  };
+
+  it('restores the SDXL pick of a FLUX record under its current installation', () => {
+    const installed = { ...externalModel, key: 'sdxl-reinstalled' };
+    const result = buildImageRecallSettings({
+      ...inputs,
+      models: [model, installed],
+      kind: 'all',
+      mayBeWorkflowRun: false,
+    });
+    expect(result?.values.adetailer).toMatchObject([{ detector: 'face', externalModel: installed }]);
+  });
+
+  it('keeps an uninstalled pick explicit on a non-MOSS base', () => {
+    const result = buildImageRecallSettings({ ...inputs, models: [model], kind: 'remix', mayBeWorkflowRun: false });
+    expect(result?.values.adetailer?.[0]?.externalModel).toMatchObject({ ...externalModel, is_missing: true });
+  });
+});
+
 describe('Anima IP-Adapter recall', () => {
   it('restores the reference an Anima image was generated with and submits it unchanged', () => {
     const { model, settings } = satisfiedSettingsFor('anima', {

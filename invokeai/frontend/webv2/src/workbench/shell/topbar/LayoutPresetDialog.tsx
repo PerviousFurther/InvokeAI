@@ -51,7 +51,6 @@ const getNextIconId = (currentIconId: string, key: string): string | null => {
   return layoutPresetIconIds[nextIndex] ?? null;
 };
 
-/** Presets become icon-only below 1280px; a curated picker keeps them distinguishable without a full icon search. */
 export const LayoutPresetDialog = ({
   defaultRoute: initialDefaultRoute,
   iconId: initialIconId,

@@ -42,6 +42,7 @@ from invokeai.backend.patches.lora_conversions.krea2_lora_constants import (
     lokr_layers_are_all_complete,
     lora_weight_keys_are_all_paired,
 )
+from invokeai.backend.patches.lora_conversions.layer_diffusion import is_layer_diffusion_sdxl
 from invokeai.backend.patches.lora_conversions.lora_families import (
     LoRARecognition,
     LoRARefusal,
@@ -52,10 +53,9 @@ from invokeai.backend.patches.lora_conversions.sd3_lora_constants import sd3_lor
 from invokeai.backend.patches.lora_conversions.wan_lora_constants import detect_wan_lora_variant
 
 # Defaults used to compute the effective slider range when one or both bounds
-# are unset. These intentionally mirror the frontend's DEFAULT_LORA_WEIGHT_CONFIG
-# in invokeai/frontend/webv1/src/features/controlLayers/store/lorasSlice.ts so that
-# bound/weight validation produces the same result whether it runs in the form
-# or in this pydantic model.
+# are unset. These intentionally mirror the frontend's default LoRA weight slider
+# range so that bound/weight validation produces the same result whether it runs
+# in the form or in this pydantic model.
 _DEFAULT_LORA_WEIGHT_SLIDER_MIN = -1.0
 _DEFAULT_LORA_WEIGHT_SLIDER_MAX = 2.0
 
@@ -223,6 +223,15 @@ class LoRA_LyCORIS_SD2_Config(LoRA_LyCORIS_Config_Base, Config_Base):
 
 class LoRA_LyCORIS_SDXL_Config(LoRA_LyCORIS_Config_Base, Config_Base):
     base: Literal[BaseModelType.StableDiffusionXL] = Field(default=BaseModelType.StableDiffusionXL)
+    layer_diffusion: bool = Field(
+        default=False, description="SDXL LayerDiffuse transparent attention or convolution adapter."
+    )
+
+    @classmethod
+    def from_model_on_disk(cls, mod: ModelOnDisk, override_fields: dict[str, Any]) -> Self:
+        config = super().from_model_on_disk(mod, override_fields)
+        config.layer_diffusion = is_layer_diffusion_sdxl(mod.load_state_dict())
+        return config
 
 
 class LoRA_LyCORIS_FLUX_Config(LoRA_LyCORIS_Config_Base, Config_Base):
