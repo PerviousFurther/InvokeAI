@@ -1,7 +1,7 @@
 ---
 title: MOSS-Image
 description: OpenMOSS के MOSS-Image Base और SFT से इमेज जनरेट और एडिट करें, Diffusers pipelines या single-file transformer से, जिसमें JSON layout prompts, canvas regions से layouts और एक prompt enhancer शामिल हैं।
-lastUpdated: 2026-11-14
+lastUpdated: 2026-12-12
 sidebar:
   order: 8
 ---
@@ -331,6 +331,16 @@ weights में merge होने के बजाय उनके साथ-
   लोड नहीं करता, इसलिए अकेला LoRA सिर्फ़ आंशिक speed-up देता है।
 - InvokeAI के एक पुराने version ने MOSS-Image LoRAs को Z-Image LoRAs या unknown models के रूप में register किया था। Model Manager में
   एक चुनें और **Re-identify model** इस्तेमाल करें।
+
+## ADetailer से बारीकियाँ सुधारें
+
+MOSS-Image चुनकर Generate पैनल में **ADetailer** खोलें और **Add detail pass** चुनें। ये सेटिंग्स Generate और Canvas दोनों पर लागू होती हैं। हर पास इमेज में हिस्से ढूँढता है, उनके क्रॉप सुधारता है और उन्हें वापस इमेज में मिला देता है। कोई मिलान न मिलने पर इमेज वैसी ही रहती है।
+
+- चेहरों या हाथों के लिए संबंधित YOLO डिटेक्टर चुनें। दूसरी बारीकियों के लिए **Grounding DINO + SAM 2** चुनें और लक्ष्य का छोटा विवरण दें, जैसे `eyes`, `embroidered jacket` या `street sign`। यह दिखाई देने वाली वस्तुएँ ढूँढता है। यह लिखे हुए अक्षर पढ़ता या जाँचता नहीं है। सटीक शब्द देने के लिए [Text रीजन](#layout-with-canvas-regions) इस्तेमाल करें।
+- **Detail prompt** में बताएँ कि क्रॉप में आप कैसा परिणाम चाहते हैं। खाली छोड़ने पर मुख्य प्रॉम्प्ट या JSON लेआउट का कैप्शन इस्तेमाल होता है। मूल इमेज की ज़्यादा बारीकियाँ बनाए रखने के लिए **Denoising strength** घटाएँ।
+- नए पास **1024 px** पर MOSS-Image इस्तेमाल करते हैं। किसी एक पास में अलग मॉडल इस्तेमाल करने के लिए उसके मॉडल चयन में इंस्टॉल की हुई **SD 1** या **SDXL** की पूरी Diffusers पाइपलाइन चुनें। मुख्य इमेज के लिए MOSS-Image ही इस्तेमाल होता है। वापस जाने के लिए **Use MOSS-Image** चुनें। दूसरे मॉडल को हटाने के बाद भी यह विकल्प उपलब्ध रहता है।
+
+पहली बार चलाने पर चुने हुए डिटेक्टर डाउनलोड होते हैं। आप तीन पास तक जोड़ सकते हैं और हर पास में चार रीजन तक प्रोसेस कर सकते हैं।
 
 ## अपस्केलिंग
 

@@ -1,14 +1,17 @@
 import type * as SessionModule from '@features/identity/session';
+import type * as LayoutPresetActivation from '@workbench/layoutPresetActivation';
 import type * as WorkbenchContextModule from '@workbench/WorkbenchContext';
 
 import { ChakraProvider } from '@chakra-ui/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { system } from '@theme/system';
+import { createWorkbenchStore, type WorkbenchSnapshot } from '@workbench/workbenchStore';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
+let store: ReturnType<typeof createWorkbenchStore>;
 const auth = vi.hoisted(() => ({ admin: true, multiuser: true }));
 vi.mock('@features/identity/session', async (importOriginal) => {
   const original = await importOriginal<typeof SessionModule>();
@@ -42,11 +45,19 @@ vi.mock('@features/identity/session', async (importOriginal) => {
     useAuthSession: () => (auth.multiuser ? (auth.admin ? signedIn : signedInMember) : singleUser),
   };
 });
+vi.mock('@workbench/layoutPresetActivation', async (importOriginal) => ({
+  ...(await importOriginal<typeof LayoutPresetActivation>()),
+  loadLayoutPresetWidgets: () => Promise.resolve(),
+  preloadLayoutPresetWidgets: () => undefined,
+}));
 vi.mock('@workbench/WorkbenchContext', async (importOriginal) => ({
   ...(await importOriginal<typeof WorkbenchContextModule>()),
-  useActiveProjectId: () => null,
-  useActiveProjectSelector: (selector: (project: { queue: { items: never[] } }) => unknown) =>
-    selector({ queue: { items: [] } }),
+  useActiveProjectId: () => store.getSnapshot().activeProject.id,
+  useActiveProjectSelector: (selector: (project: WorkbenchSnapshot['activeProject']) => unknown) =>
+    selector(store.getSnapshot().activeProject),
+  useWorkbenchSelector: (selector: (snapshot: WorkbenchSnapshot) => unknown) => selector(store.getSnapshot()),
+  useDebouncedWorkbenchSelector: (selector: (snapshot: WorkbenchSnapshot) => unknown) => selector(store.getSnapshot()),
+  useWorkbenchCommands: () => store.commands,
 }));
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -75,6 +86,7 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  store = createWorkbenchStore();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -106,6 +118,19 @@ const openMenu = async () => {
 };
 
 describe('AppMenu', () => {
+  it('loads a custom layout from the app menu and marks the active layout', async () => {
+    store.commands.layout.createPreset('custom-one', 'My tools', 'star');
+    store.commands.layout.applyPreset('compose');
+    await openMenu();
+    await act(() => userEvent.click(itemNamed('topbar.presets.list')!));
+    const option = (id: string) => document.querySelector<HTMLElement>(`[data-layout-preset-id="${id}"]`);
+    await vi.waitFor(() => expect(option('compose')).toHaveAttribute('aria-checked', 'true'));
+    expect(option('custom-one')).toHaveTextContent('My tools');
+    await act(() => userEvent.click(option('custom-one')!));
+    await vi.waitFor(() => expect(store.getSnapshot().activeProject.layout.presetId).toBe('custom-one'));
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+  });
+
   it('leads with Launchpad, Settings and the command palette as full items, each opening what it names', async () => {
     await openMenu();
 

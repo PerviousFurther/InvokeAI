@@ -65,19 +65,22 @@ const openCanvasRuntime = (claimItemDelivery: QueueBackendPort['claimItemDeliver
     enqueueGenerate: vi.fn(),
     enqueueWorkflow: vi.fn(),
     getItem: vi.fn(),
-    getResultImages: () =>
-      Promise.resolve([
-        {
-          imageName: 'recovered.png',
-          width: 64,
-          height: 48,
-          imageUrl: '/recovered.png',
-          thumbnailUrl: '/recovered.png',
-          queuedAt: '2026-07-17T00:00:00Z',
-          sourceQueueItemId: 'retired-run',
-        },
-      ]),
-    getResultVideoNames: () => Promise.resolve([]),
+    createResultReader: () => ({
+      preloadImage: vi.fn(),
+      getResultImages: () =>
+        Promise.resolve([
+          {
+            imageName: 'recovered.png',
+            width: 64,
+            height: 48,
+            imageUrl: '/recovered.png',
+            thumbnailUrl: '/recovered.png',
+            queuedAt: '2026-07-17T00:00:00Z',
+            sourceQueueItemId: 'retired-run',
+          },
+        ]),
+      getResultVideoNames: () => Promise.resolve([]),
+    }),
     getResultVideos: () => Promise.resolve([]),
     listItems: () => Promise.resolve([]),
     on: (event, handler) => {

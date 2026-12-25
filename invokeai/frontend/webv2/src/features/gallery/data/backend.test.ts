@@ -98,6 +98,21 @@ describe('image mutation outcomes', () => {
     mocks.apiFetchJson.mockReset();
   });
 
+  it('protects manual moves on queue delivery and reports partial failures for retry', async () => {
+    mocks.apiFetchJson.mockResolvedValue({
+      added_images: ['new.png'],
+      affected_boards: ['board-1'],
+      failed_images: ['failed.png'],
+    });
+    const names = ['new.png', 'moved.png', 'failed.png'];
+    await expect(addImagesToGalleryBoard('board-1', names, undefined, true)).rejects.toThrow('1 of 3');
+    expect(JSON.parse(mocks.apiFetchJson.mock.calls[0][1].body)).toEqual({
+      board_id: 'board-1',
+      image_names: names,
+      only_unassigned: true,
+    });
+  });
+
   it('returns only images confirmed added to or removed from a board', async () => {
     mocks.apiFetchJson
       .mockResolvedValueOnce({ added_images: ['moved.png'], affected_boards: ['board-1', 'none'] })

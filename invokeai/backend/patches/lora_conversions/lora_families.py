@@ -56,6 +56,10 @@ from invokeai.backend.patches.lora_conversions.krea2_lora_constants import (
     lokr_layers_are_all_complete,
     lora_weight_keys_are_all_paired,
 )
+from invokeai.backend.patches.lora_conversions.layer_diffusion import (
+    convert_layer_diffusion_sdxl,
+    is_layer_diffusion_sdxl,
+)
 from invokeai.backend.patches.lora_conversions.ltx2_lora_constants import (
     has_ltx2_lora_keys,
     has_non_ltx2_architecture_keys,
@@ -400,14 +404,18 @@ def _judge_qwen_image(p: LoRAProbe) -> BaseModelType | LoRARefusal:
 
 
 def _owns_stable_diffusion(p: LoRAProbe) -> bool:
-    return p.has_key_starting_with(SD_LORA_KEY_PREFIXES) or p.has_key_ending_with(SD_LORA_KEY_SUFFIXES)
+    return (
+        is_layer_diffusion_sdxl(p.state_dict)
+        or p.has_key_starting_with(SD_LORA_KEY_PREFIXES)
+        or p.has_key_ending_with(SD_LORA_KEY_SUFFIXES)
+    )
 
 
 def _judge_stable_diffusion(p: LoRAProbe) -> BaseModelType | LoRARefusal:
     # The SD UNet has no DiT `blocks.N` attention/MLP modules: this keeps unsupported Cosmos-derived LoRAs out.
     if has_cosmos_dit_kohya_keys(p.keys) or has_cosmos_dit_peft_keys(p.keys):
         return LoRARefusal("model names Cosmos DiT blocks, which Stable Diffusion does not have")
-    if p.flat_family == "sdxl":
+    if p.flat_family == "sdxl" or is_layer_diffusion_sdxl(p.state_dict):
         return BaseModelType.StableDiffusionXL
     token_vector_length = lora_token_vector_length(p.state_dict)
     if token_vector_length == 768:
@@ -613,6 +621,8 @@ def _convert_stable_diffusion(state_dict: dict[str, torch.Tensor], load: LoRALoa
 
     # SD 1 and SD 2 keys are used as they are.
     if load.base == BaseModelType.StableDiffusionXL:
+        if is_layer_diffusion_sdxl(state_dict):
+            state_dict = convert_layer_diffusion_sdxl(state_dict)
         state_dict = convert_sdxl_keys_to_diffusers_format(state_dict)
     return lora_model_from_sd_state_dict(state_dict=state_dict)
 

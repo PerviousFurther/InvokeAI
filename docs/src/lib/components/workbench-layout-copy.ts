@@ -4,12 +4,8 @@ type Callout = [title: string, firstLine: string, ...lines: string[]];
 const en = {
   appMenu: ['App menu', 'Projects, Models, Nodes, Fonts, Users,', 'Queue, Widgets, Settings and help'],
   projects: ['Project switcher', 'Switch, rename, export or close projects', 'Ctrl+P / ⌘P'],
-  presets: [
-    'Layout preset tabs',
-    'Click to switch layouts. A dot means unsaved',
-    'changes. The arrow opens the preset menu.',
-  ],
-  savePreset: ['Save as new preset', 'Save the current arrangement as a preset'],
+  palette: ['Command palette', 'Search for commands and settings.'],
+  queue: ['Queue', 'Check progress and open the queue.'],
   invoke: [
     'Invoke controls',
     'Iterations, the Invoke button, and routing',
@@ -50,13 +46,8 @@ type DiagramCopy = Record<keyof typeof en, Callout>;
 const de: DiagramCopy = {
   appMenu: ['App-Menü', 'Projects, Models, Nodes, Fonts, Users,', 'Queue, Widgets, Settings und Hilfe'],
   projects: ['Projektumschalter', 'Projekte wechseln, umbenennen,', 'exportieren oder schließen. Ctrl+P / ⌘P'],
-  presets: [
-    'Tabs der Layout-Presets',
-    'Klicken Sie, um das Layout zu wechseln.',
-    'Ein Punkt zeigt ungespeicherte Änderungen.',
-    'Der Pfeil öffnet das Preset-Menü.',
-  ],
-  savePreset: ['Save as new preset', 'Speichert die aktuelle Anordnung als Preset'],
+  palette: ['Befehlspalette', 'Befehle und Einstellungen suchen.'],
+  queue: ['Queue', 'Fortschritt prüfen und Queue öffnen.'],
   invoke: [
     'Invoke-Steuerung',
     'Iterationen, die Schaltfläche Invoke und die',
@@ -119,13 +110,8 @@ const de: DiagramCopy = {
 const es: DiagramCopy = {
   appMenu: ['Menú de la aplicación', 'Projects, Models, Nodes, Fonts, Users,', 'Queue, Widgets, Settings y ayuda'],
   projects: ['Selector de proyectos', 'Cambia de proyecto, renómbralo,', 'expórtalo o ciérralo. Ctrl+P / ⌘P'],
-  presets: [
-    'Pestañas de presets de diseño',
-    'Haz clic para cambiar de diseño. Un punto',
-    'indica cambios sin guardar. La flecha abre',
-    'el menú del preset.',
-  ],
-  savePreset: ['Save as new preset', 'Guarda la disposición actual como preset.'],
+  palette: ['Paleta de comandos', 'Busca comandos y ajustes.'],
+  queue: ['Queue', 'Consulta el progreso y abre la cola.'],
   invoke: [
     'Controles de Invoke',
     'Iteraciones, el botón Invoke y la ruta.',
@@ -184,12 +170,8 @@ const es: DiagramCopy = {
 const hi: DiagramCopy = {
   appMenu: ['ऐप मेनू', 'Projects, Models, Nodes, Fonts, Users,', 'Queue, Widgets, Settings और मदद'],
   projects: ['प्रोजेक्ट स्विचर', 'प्रोजेक्ट बदलें, उनका नाम बदलें,', 'एक्सपोर्ट करें या बंद करें। Ctrl+P / ⌘P'],
-  presets: [
-    'लेआउट प्रीसेट टैब',
-    'लेआउट बदलने के लिए क्लिक करें। बिंदु उन बदलावों का',
-    'संकेत है जो अभी सेव नहीं हुए हैं। तीर से प्रीसेट मेनू खुलता है।',
-  ],
-  savePreset: ['Save as new preset', 'मौजूदा लेआउट को नए प्रीसेट के तौर पर सेव करें।'],
+  palette: ['कमांड पैलेट', 'कमांड और सेटिंग खोजें।'],
+  queue: ['Queue', 'प्रगति देखें और Queue खोलें।'],
   invoke: [
     'Invoke के कंट्रोल',
     'इटरेशन की संख्या, Invoke बटन और रूटिंग।',

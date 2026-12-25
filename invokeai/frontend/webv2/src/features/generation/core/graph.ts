@@ -5,9 +5,11 @@ import type {
   ResultDestination,
 } from '@features/generation/core/contracts';
 
+import { isFluxFillModel } from '@features/models/architectures';
 import { SEED_MAX } from '@platform/core/seed';
 
-import type { FamilyGraph, FamilyPipeline, FamilyPipelineInput } from './familyGraph';
+import type { DetailerBase } from './detailerSupport';
+import type { FamilyGraph, FamilyPipeline, FamilyPipelineInput, GraphOutput } from './familyGraph';
 import type {
   CompiledGenerateGraph,
   ComponentModelConfig,
@@ -20,6 +22,8 @@ import type {
 
 import {
   coerceSchedulerForGraph,
+  getDefaultGenerateSettings,
+  getDenoisingStartForStrength,
   getExternalModeReason,
   getExternalProviderNodeType,
   getFlux2ComponentSource,
@@ -29,6 +33,7 @@ import {
   isStrengthOnlyIPAdapterBase,
   type SupportedGenerateBase,
 } from './baseGenerationPolicies';
+import { isControlKindSupportedForBase } from './canvas/controlValidation';
 import {
   getCompatibleDiffusersComponentSource,
   isAnimaQwen35Encoder,
@@ -50,14 +55,19 @@ import {
   isZImageQwen3Encoder,
   type GenerateComponentFilter,
 } from './componentCompatibility';
+import { getDetailerBlocker } from './detailerSupport';
 import {
   getExternalProviderInvocationOptions,
   getExternalProviderMetadata,
   getExternalReferenceImages,
   resolveExternalImageSize,
 } from './externalProvider';
+import { addFluxFillConditioning } from './fluxFill';
 import {
+  addControlAdapters,
   addEdge,
+  replaceCanvasOutput,
+  getRecordedVaePrecision,
   addMetadata,
   addNode,
   addOutputPostprocessors,
@@ -70,10 +80,11 @@ import {
 import { addKrea2ConditioningEnhancers } from './krea2Conditioning';
 import { addPidDecode, getPidDenoiseSize, getPidMetadata, shouldUsePidDecode } from './pidGraph';
 import { getCompelPromptNodeType } from './prompt/compel';
+import { getEffectivePositivePrompt, unwrapPromptFence } from './promptTemplates';
 import { getEffectiveReferenceImage, getEnabledReferenceImages } from './referenceImage';
 import { getActiveRefiner, getBaseDenoisingRange } from './sdxlRefiner';
 import { addSDXLRefinerStage, getRefinerMetadata } from './sdxlRefinerGraph';
-import { getEffectiveIdeogram4Sampling } from './settings';
+import { getEffectiveIdeogram4Sampling, normalizeGenerateControls, normalizeDetailerPasses } from './settings';
 
 const getCompatibleComponentSource = (
   settings: Pick<GenerateSettings, 'componentSourceModel'>,
@@ -499,15 +510,31 @@ const addPipelineDecode = (
         { ...sources, l2iProps, l2iType }
       );
 
-/** Generate's decode hook: PiD where it is on; otherwise none, and the pipeline decodes with the VAE. */
+const isLayerDiffusionActive = (settings: GenerateSettings, model: MainModelConfig) =>
+  model.base === 'sdxl' &&
+  settings.layerDiffusionEnabled === true &&
+  !shouldUsePidDecode(settings, model.base) &&
+  !getActiveRefiner(settings, model);
 const getGenerateDecode = (
   settings: GenerateSettings,
   model: MainModelConfig,
   outputIsIntermediate: boolean
 ): DecodeBuilder | undefined =>
-  shouldUsePidDecode(settings, model.base)
-    ? (graph, sources) => addPidDecode({ ...sources, base: model.base, graph, outputIsIntermediate, settings })
-    : undefined;
+  isLayerDiffusionActive(settings, model)
+    ? (graph, sources) => {
+        const rgb = addVaeDecode(
+          graph,
+          { id: 'layer_diffusion_rgb', isIntermediate: true, tiling: {} },
+          { ...sources, l2iProps: { fp32: settings.vaePrecision === 'fp32' }, l2iType: 'l2i' }
+        );
+        const output = addImageOutputNode(graph, 'layer_diffusion_l2i', outputIsIntermediate);
+        addEdge(graph, rgb, 'image', output, 'image');
+        addEdge(graph, sources.denoise, 'latents', output, 'latents');
+        return output;
+      }
+    : shouldUsePidDecode(settings, model.base)
+      ? (graph, sources) => addPidDecode({ ...sources, base: model.base, graph, outputIsIntermediate, settings })
+      : undefined;
 
 /** Both decode branches return canvas_output for metadata attachment. */
 const addDecodeOutput = ({
@@ -777,6 +804,7 @@ const buildSDGraph: GenerateGraphBuilder = (settings, model, outputIsIntermediat
   const { graph, output } = pipeline;
 
   addMetadata(graph, output, settings, model, model.base === 'sdxl' ? 'sdxl_txt2img' : 'txt2img', projectSettings, {
+    ...(isLayerDiffusionActive(settings, model) && { layer_diffusion_enabled: true }),
     ...(supportsHiDiffusion
       ? {
           hidiffusion: settings.hiDiffusionEnabled,
@@ -1243,6 +1271,17 @@ interface QwenImagePipelineExtras extends PipelineExtras {
   encoderFields?: Record<string, unknown>;
 }
 
+/** The Qwen-Image settings every pass on the model reads, Generate's and a detail pass's alike. */
+const getQwenImageSettingsExtras = (
+  settings: GenerateSettings
+): Pick<QwenImagePipelineExtras, 'denoiseFields' | 'encoderFields'> => ({
+  // Null keeps the node's dynamic shift; a value fixes the schedule (3 for the Lightning LoRAs).
+  denoiseFields: settings.qwenImageShift === null ? {} : { shift: settings.qwenImageShift },
+  // The encoders default to `none`, so only an actual quantization choice reaches the graph.
+  encoderFields:
+    settings.qwenImageEncoderQuantization === 'none' ? {} : { quantization: settings.qwenImageEncoderQuantization },
+});
+
 const buildQwenImagePipeline = (input: FamilyPipelineInput, extras: QwenImagePipelineExtras = {}) => {
   const { model, settings } = input;
   const sourceModel = getCompatibleComponentSource(settings, model);
@@ -1326,14 +1365,7 @@ const buildQwenImagePipeline = (input: FamilyPipelineInput, extras: QwenImagePip
 const buildQwenImageGraph: GenerateGraphBuilder = (settings, model, outputIsIntermediate, projectSettings) => {
   const pipeline = buildQwenImagePipeline(
     toGeneratePipelineInput(settings, model, outputIsIntermediate, projectSettings, getDenoiseSize(settings, model)),
-    {
-      decode: getGenerateDecode(settings, model, outputIsIntermediate),
-      // Null keeps the node's dynamic shift; a value fixes the schedule (3 for the Lightning LoRAs).
-      denoiseFields: settings.qwenImageShift === null ? {} : { shift: settings.qwenImageShift },
-      // The encoders default to `none`, so only an actual quantization choice reaches the graph.
-      encoderFields:
-        settings.qwenImageEncoderQuantization === 'none' ? {} : { quantization: settings.qwenImageEncoderQuantization },
-    }
+    { decode: getGenerateDecode(settings, model, outputIsIntermediate), ...getQwenImageSettingsExtras(settings) }
   );
   const { denoise, graph, output, positiveEncoder: posCond } = pipeline;
   // The VAE the graph decodes with, which encodes the edit reference too.
@@ -1984,6 +2016,11 @@ interface MossImagePipelineExtras extends PipelineExtras {
   ) => BackendInvocationContract;
 }
 
+/** The MOSS-Image denoise fields every pass on the model reads, Generate's and a detail pass's alike. */
+const getMossImageDenoiseFields = (settings: GenerateSettings) => ({
+  uncond_skip_layers: [...settings.mossImageUncondSkipLayers],
+});
+
 const buildMossImagePipeline = (input: FamilyPipelineInput, extras: MossImagePipelineExtras = {}) => {
   const { model, settings } = input;
   // The filter drops a stale Qwen3.5 4B pick left over from Anima-3.8B, which shares the setting.
@@ -2070,7 +2107,7 @@ const buildMossImageGraph: GenerateGraphBuilder = (settings, model, outputIsInte
     toGeneratePipelineInput(settings, model, outputIsIntermediate, projectSettings, denoiseSize),
     {
       decode: getGenerateDecode(settings, model, outputIsIntermediate),
-      denoiseFields: { uncond_skip_layers: [...settings.mossImageUncondSkipLayers] },
+      denoiseFields: getMossImageDenoiseFields(settings),
       // Compiles a layout draft and canvas `regions` at run time; batch prompt variation flows via `positive_prompt`.
       positivePromptSource: (graph, positivePrompt) => {
         layoutPrompt = addNode(graph, {
@@ -2467,7 +2504,12 @@ export const GRAPH_BUILDERS = {
   wan: buildWanGraph,
 } satisfies Record<SupportedGenerateBase, GenerateGraphBuilder>;
 
-/** The families Upscale's detail pass can run: Generate's pipeline builders, called without Generate's extras. */
+type ImageToImagePipelineBuilder = (input: FamilyPipelineInput) => FamilyPipeline;
+
+/**
+ * Generate's pipeline builders, called without Generate's extras: the families Upscale's detail pass can run, and
+ * every base ADetailer refines on.
+ */
 const IMAGE_TO_IMAGE_PIPELINES = {
   anima: buildAnimaPipeline,
   flux: buildFluxPipeline,
@@ -2478,7 +2520,8 @@ const IMAGE_TO_IMAGE_PIPELINES = {
   'sd-1': buildSdPipeline,
   sdxl: buildSdPipeline,
   'z-image': buildZImagePipeline,
-} satisfies Partial<Record<SupportedGenerateBase, (input: FamilyPipelineInput) => FamilyPipeline>>;
+} satisfies Partial<Record<SupportedGenerateBase, ImageToImagePipelineBuilder>> &
+  Record<DetailerBase, ImageToImagePipelineBuilder>;
 
 export type ImageToImagePipelineBase = keyof typeof IMAGE_TO_IMAGE_PIPELINES;
 
@@ -2525,7 +2568,27 @@ export const compileGenerateGraph = (
       throw new Error(`${model.name} dimensions must be multiples of ${dimensionGrid}.`);
     }
 
-    const { graph } = builder(settings, model, outputIsIntermediate, runtimeProjectSettings);
+    const family = builder(settings, model, outputIsIntermediate, runtimeProjectSettings);
+    const { graph } = family;
+    const layers = normalizeGenerateControls(settings.controls).filter(
+      (layer) =>
+        layer.isEnabled && layer.model.base === model.base && isControlKindSupportedForBase(model.base, layer.kind)
+    );
+    if (layers.length) {
+      addControlAdapters(graph, {
+        base: model.base as SupportedGenerateBase,
+        denoise: family.denoise,
+        latents: family.latents,
+        denoiseSize: family.denoiseSize,
+        layers,
+        modelVariant: model.variant ?? undefined,
+      });
+      const metadata = Object.values(graph.nodes).find((node) => node.type === 'core_metadata');
+      if (metadata) {
+        metadata.generate_controls = JSON.stringify(layers);
+      }
+    }
+    addDetailer(graph, model, settings, projectSettings, outputIsIntermediate);
     // External providers return finished images; the filters apply to every locally decoded family.
     addOutputPostprocessors(graph, runtimeProjectSettings, outputIsIntermediate);
 
@@ -2543,3 +2606,230 @@ export const compileGenerateGraph = (
 
 export const resolveGenerateSeed = (settings: GenerateSettings): number =>
   settings.seedMode === 'random' ? Math.floor(Math.random() * SEED_MAX) : settings.seed;
+
+// A full-frame layout's boxes have no meaning in a crop. Ordinary prompts stay connected to the batch prompt.
+const getMossLayoutCaption = (settings: GenerateSettings): string | undefined => {
+  const prompt = unwrapPromptFence(getEffectivePositivePrompt(settings.positivePrompt, settings.promptTemplate));
+  if (!prompt.trimStart().startsWith('{')) {
+    return;
+  }
+  try {
+    const layout: unknown = JSON.parse(prompt);
+    if (layout && typeof layout === 'object' && 'items' in layout && 'summary' in layout) {
+      const summary = layout.summary;
+      return summary && typeof summary === 'object' && 'caption' in summary && typeof summary.caption === 'string'
+        ? summary.caption
+        : '';
+    }
+  } catch {
+    // Dynamic prompts can start with a brace.
+  }
+  return;
+};
+
+/**
+ * A detail pass's pipeline. On the generation model it reads the settings that hold at crop size, through the same
+ * getters as Generate's builders: MOSS-Image's skip layers, Qwen-Image's shift and encoder quantization. Settings for
+ * the full frame stay out: resolution extrapolation (FLUX DyPE presets force it even at native size; HiDiffusion),
+ * seamless tiling, the refiner and PiD. An external pick (`settings` null) runs at its own defaults.
+ */
+const buildDetailPipeline = (input: FamilyPipelineInput, settings: GenerateSettings | null): FamilyPipeline => {
+  if (settings && input.model.base === 'moss-image') {
+    return buildMossImagePipeline(input, { denoiseFields: getMossImageDenoiseFields(settings) });
+  }
+  if (settings && input.model.base === 'qwen-image') {
+    return buildQwenImagePipeline(input, getQwenImageSettingsExtras(settings));
+  }
+  return buildImageToImagePipeline(input);
+};
+
+/**
+ * Feeds a detail crop and its keep mask (white = keep) into the detail pipeline. FLUX Fill is conditioned on both.
+ * Every other family encodes the crop and gates its denoise with `create_denoise_mask`: only SD's denoise reads the
+ * gradient flag `create_gradient_mask` would set, so the FLUX and Qwen-Image denoises see the same mask tensor either
+ * way, and SD and MOSS keep the hard mask they shipped with.
+ */
+const addDetailerCropInputs = (
+  graph: BackendGraphContract,
+  args: {
+    crop: BackendInvocationContract;
+    denoise: BackendInvocationContract;
+    latents: FamilyGraph['latents'];
+    model: MainModelConfig;
+    prefix: string;
+  }
+): void => {
+  const { crop, denoise, latents, model, prefix } = args;
+  const image: GraphOutput = { field: 'image', node: crop };
+  if (isFluxFillModel(model)) {
+    addFluxFillConditioning(graph, { denoise, id: `${prefix}fill`, image, mask: { field: 'mask', node: crop } });
+    return;
+  }
+  if (!latents) {
+    throw new Error(`${model.name} has no latent space to refine a detail crop in.`);
+  }
+  const precision = latents.fp32 === undefined ? {} : { fp32: latents.fp32 };
+  const encode = addNode(graph, { id: `${prefix}encode`, type: latents.encodeType, ...precision });
+  const mask = addNode(graph, { id: `${prefix}mask`, type: 'create_denoise_mask', ...precision });
+  addEdge(graph, latents.vae.node, latents.vae.field, encode, 'vae');
+  addEdge(graph, latents.vae.node, latents.vae.field, mask, 'vae');
+  addEdge(graph, crop, 'image', encode, 'image');
+  addEdge(graph, crop, 'mask', mask, 'mask');
+  addEdge(graph, encode, 'latents', denoise, 'latents');
+  addEdge(graph, mask, 'denoise_mask', denoise, 'denoise_mask');
+  // SD inpaint models also denoise against the masked crop's latents.
+  if (model.variant === 'inpaint' && model.base !== 'moss-image') {
+    addEdge(graph, crop, 'image', mask, 'image');
+  }
+};
+
+// A For carries the refined image between targets. Empty collections return the initial frame without running the body.
+export const addDetailer = (
+  graph: BackendGraphContract,
+  model: MainModelConfig,
+  settings: GenerateSettings,
+  project: GenerationProjectSettings,
+  intermediate: boolean
+) => {
+  const moss = model.base === 'moss-image';
+  const passes = normalizeDetailerPasses(settings.adetailer).filter((pass) => pass.isEnabled);
+  if (!passes.length) {
+    return;
+  }
+  // Validation reports this with its fix first; compiling on would silently drop the passes.
+  if (getDetailerBlocker(model, settings)) {
+    throw new Error(`ADetailer cannot run with ${model.name} and these settings.`);
+  }
+  const layoutCaption = moss && passes.some((pass) => !pass.detailPrompt) ? getMossLayoutCaption(settings) : undefined;
+  const { retired, output } = replaceCanvasOutput(graph, 'detailer_source', {
+    type: 'save_image',
+    is_intermediate: intermediate,
+    use_cache: false,
+  });
+  let frame = { node: retired, field: 'image' };
+  for (const [passIndex, pass] of passes.entries()) {
+    const id = `detailer_${passIndex}`;
+    const detector = addNode(
+      graph,
+      pass.detector === 'grounding_dino'
+        ? {
+            id: `${id}_detect`,
+            type: 'grounding_dino',
+            model: 'grounding-dino-tiny',
+            prompt: pass.target,
+            detection_threshold: pass.confidence,
+          }
+        : {
+            id: `${id}_detect`,
+            type: 'yolo_detect',
+            model: pass.detector,
+            confidence: pass.confidence,
+            max_detections: pass.maxDetections,
+          }
+    );
+    addEdge(graph, frame.node, frame.field, detector, 'image');
+    const segment =
+      pass.detector === 'grounding_dino'
+        ? addNode(graph, { id: `${id}_segment`, type: 'segment_anything', model: 'segment-anything-2-tiny' })
+        : null;
+    const regions = segment
+      ? addNode(graph, { id: `${id}_regions`, type: 'detailer_select_regions', max_detections: pass.maxDetections })
+      : detector;
+    if (segment) {
+      addEdge(graph, frame.node, frame.field, regions, 'image');
+      addEdge(graph, detector, 'collection', regions, 'boxes');
+      addEdge(graph, frame.node, frame.field, segment, 'image');
+      addEdge(graph, regions, 'collection', segment, 'bounding_boxes');
+    }
+    const initial = addNode(graph, { id: `${id}_initial`, type: 'state_set', key: 'image' });
+    addEdge(graph, frame.node, frame.field, initial, 'value');
+    const loop = addNode(graph, { id: `${id}_loop`, type: 'for' });
+    addEdge(graph, initial, 'state', loop, 'state');
+    addEdge(graph, regions, 'collection', loop, 'collection');
+    const current = addNode(graph, { id: `${id}_current`, type: 'state_get', key: 'image' });
+    addEdge(graph, loop, 'state', current, 'state');
+    const prefix = `${id}_`;
+    const crop = addNode(graph, {
+      id: `${prefix}crop`,
+      type: 'detailer_prepare_crop',
+      pass_index: passIndex,
+      padding_px: pass.padding,
+      resolution: pass.resolution,
+    });
+    addEdge(graph, current, 'value', crop, 'image');
+    addEdge(graph, loop, 'index', crop, 'index');
+    addEdge(graph, graph.nodes.seed, 'value', crop, 'seed');
+    addEdge(graph, regions, 'collection', crop, 'boxes');
+    if (segment) {
+      addEdge(graph, segment, 'mask', crop, 'segmentation');
+    }
+
+    const detailModel = pass.externalModel ?? model;
+    const input: FamilyPipelineInput = {
+      model: detailModel,
+      settings: pass.externalModel ? getDefaultGenerateSettings(detailModel) : settings,
+      denoiseSize: { width: pass.resolution, height: pass.resolution },
+      denoisingStart: getDenoisingStartForStrength(detailModel, pass.strength),
+      useCpuNoise: project.useCpuNoise,
+      output: { id: 'result', isIntermediate: true },
+      vaeTileSize: null,
+      multiDiffusion: null,
+    };
+    const pipeline = buildDetailPipeline(input, pass.externalModel ? null : settings);
+    const branch = pipeline.graph;
+    const sources: Record<string, { node: BackendInvocationContract; field: string }> = {
+      negative_prompt: { node: graph.nodes.negative_prompt, field: 'value' },
+      seed: { node: crop, field: 'seed' },
+    };
+    const prompt = pass.detailPrompt || layoutCaption;
+    if (prompt !== undefined) {
+      branch.nodes.positive_prompt.value = prompt;
+    } else {
+      sources.positive_prompt = { node: graph.nodes.positive_prompt, field: 'value' };
+    }
+    for (const node of Object.values(branch.nodes)) {
+      if (!sources[node.id]) {
+        addNode(graph, { ...node, id: prefix + node.id });
+      }
+    }
+    for (const { source, destination } of branch.edges) {
+      const mapped = sources[source.node_id];
+      addEdge(
+        graph,
+        mapped?.node ?? graph.nodes[prefix + source.node_id],
+        mapped?.field ?? source.field,
+        graph.nodes[prefix + destination.node_id],
+        destination.field
+      );
+    }
+    const local = (node: BackendInvocationContract) => graph.nodes[prefix + node.id]!;
+    addDetailerCropInputs(graph, {
+      crop,
+      denoise: local(pipeline.denoise),
+      latents: pipeline.latents && {
+        ...pipeline.latents,
+        vae: { ...pipeline.latents.vae, node: local(pipeline.latents.vae.node) },
+      },
+      model: detailModel,
+      prefix,
+    });
+    const blend = addNode(graph, { id: `${prefix}blend`, type: 'detailer_composite' });
+    addEdge(graph, current, 'value', blend, 'image');
+    addEdge(graph, crop, 'bounds', blend, 'bounds');
+    addEdge(graph, crop, 'mask', blend, 'mask');
+    addEdge(graph, local(pipeline.output), 'image', blend, 'refined');
+    const updated = addNode(graph, { id: `${id}_updated`, type: 'state_set', key: 'image' });
+    addEdge(graph, blend, 'image', updated, 'value');
+    const next = addNode(graph, { id: `${id}_return`, type: 'for_return' });
+    addEdge(graph, loop, 'loop_linkage', next, 'loop_linkage').type = 'loop_linkage';
+    addEdge(graph, updated, 'state', next, 'state');
+    const final = addNode(graph, { id: `${id}_final`, type: 'state_get', key: 'image' });
+    addEdge(graph, loop, 'final_state', final, 'state');
+    frame = { node: final, field: 'value' };
+  }
+  addEdge(graph, frame.node, frame.field, output, 'image');
+  const metadata = Object.values(graph.nodes).find((node) => node.type === 'core_metadata');
+  if (metadata) {
+    Object.assign(metadata, { adetailer: JSON.stringify(passes) }, getRecordedVaePrecision(graph));
+  }
+};

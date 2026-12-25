@@ -236,6 +236,7 @@ export const firstPartyHotkeyCatalog: HotkeyDefinition[] = [
   hotkey('viewer', 'nextComparisonMode', ['m']),
   // Bound only while Select for compare waits for a second image or a comparison is open, so Esc is otherwise free.
   hotkey('viewer', 'exitCompare', ['esc'], { title: 'Cancel or Exit Compare' }),
+  hotkey('viewer', 'copyImage', ['mod+c'], { ignoreRepeat: true }),
   hotkey('viewer', 'deleteImage', ['delete', 'backspace']),
   hotkey('viewer', 'loadWorkflow', ['w'], { scope: selectedImageScope }),
   hotkey('viewer', 'recallAll', ['a'], { ignoreRepeat: true, scope: selectedImageScope }),
@@ -271,6 +272,7 @@ export const firstPartyHotkeyCatalog: HotkeyDefinition[] = [
   hotkey('gallery', 'moveFocusDown', ['mod+down']),
   hotkey('gallery', 'moveFocusLeft', ['mod+left']),
   hotkey('gallery', 'toggleFocusedInSelection', []),
+  hotkey('gallery', 'copyImage', ['mod+c'], { ignoreRepeat: true }),
   hotkey('gallery', 'deleteSelection', ['delete', 'backspace']),
   hotkey('gallery', 'remix', ['r'], { ignoreRepeat: true }),
   hotkey('gallery', 'starImage', ['.']),

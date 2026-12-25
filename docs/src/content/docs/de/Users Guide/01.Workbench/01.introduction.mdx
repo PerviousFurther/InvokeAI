@@ -6,7 +6,7 @@ lastUpdated: 2026-12-17
 
 import WorkbenchLayout from '@components/WorkbenchLayout.astro';
 
-Das Hauptfenster von Invoke, die **Workbench**, besteht aus Panels, die Sie passend zur jeweiligen Aufgabe anordnen können. Legen Sie Werkzeuge, die Sie gemeinsam verwenden, nebeneinander, verschieben Sie die Galerie auf die Seite, die Ihnen lieber ist, lassen Sie die Vorschau über dem Canvas schweben und speichern Sie das Ergebnis als **Layout-Preset**, um mit einem Klick dorthin zurückzukehren.
+Das Hauptfenster von Invoke, die **Workbench**, besteht aus Panels, die Sie passend zur jeweiligen Aufgabe anordnen können. Legen Sie Werkzeuge, die Sie gemeinsam verwenden, nebeneinander, verschieben Sie die Galerie auf die Seite, die Ihnen lieber ist, lassen Sie die Vorschau über dem Canvas schweben und speichern Sie das Ergebnis als **Layout-Preset**, um dorthin zurückzukehren.
 
 ## Die Bestandteile der Workbench
 
@@ -20,10 +20,10 @@ Fahren Sie mit der Maus über einen nummerierten Kreis oder tippen Sie auf einem
 
 | | Bestandteil | Funktion |
 | --- | --- | --- |
-| 1 | **App-Menü** | Links zum Launchpad, zu **Settings** und zur Befehlspalette, dann die Gruppe **Manage** (Projects, Models, Nodes, Fonts, Users, Queue und **Widgets…**) und Hilfe. Models, Nodes und Users sehen nur Konten, die sie verwalten dürfen. Die Suchschaltfläche neben dem Projektumschalter öffnet ebenfalls die Befehlspalette. |
+| 1 | **App-Menü** | Links zum Launchpad, zu **Settings** und zur Befehlspalette, dann die Gruppe **Manage** (Projects, Models, Nodes, Fonts, Users, Layout presets, Queue und **Widgets…**) und Hilfe. Models, Nodes und Users sehen nur Konten, die sie verwalten dürfen. Die Suchschaltfläche neben dem Projektumschalter öffnet ebenfalls die Befehlspalette. |
 | 2 | **Projektumschalter** | Zeigt das aktive Projekt an und wechselt zwischen Projekten. Siehe [Mit Projekten arbeiten](/users-guide/projects/introduction/). |
-| 3 | **Tabs der Layout-Presets** | Ein Tab pro gespeichertem Layout. Ein Punkt am Symbol eines Tabs bedeutet, dass dieses Layout in diesem Projekt ungespeicherte Änderungen hat; der Pfeil des aktiven Tabs öffnet das Preset-Menü. Gibt es mehr Tabs, als Platz haben, wird die Zeile am Rand ausgeblendet, und ein Pfeil scrollt zu den übrigen. |
-| 4 | **Save as new preset** | Speichert die aktuelle Anordnung als neues Preset. |
+| 3 | **Befehlspalette** | Befehle und Einstellungen suchen. |
+| 4 | **Queue** | Fortschritt prüfen und Queue öffnen. |
 | 5 | **Invoke-Steuerung** | Die Anzahl der Iterationen und die Schaltfläche **Invoke**. Ihre Karte, die beim Darüberfahren erscheint, legt die Route fest: woher die Einstellungen kommen und wohin die Ergebnisse gehen. Siehe [Wenn Invoke blockiert ist](#when-invoke-is-blocked). |
 | 6 | **Seitenleisten** | Ein Streifen mit Symbolen an jedem Rand des Fensters, ein Symbol pro Panel auf dieser Seite. |
 | 7 | **Seitenleistenmenü (…)** | Fügt einer Seitenleiste Panels hinzu oder entfernt sie. **Widgets…** am unteren Ende listet alle Panels auf. |
@@ -160,7 +160,7 @@ Das Rückgängigmachen im Layout setzt nur Panels, Fenster und Routing zurück. 
 
 ## Layout-Presets
 
-Ein **Layout-Preset** ist eine gespeicherte Anordnung von Panels. Die Tabs in der Mitte der oberen Leiste wechseln zwischen ihnen, sodass Sie vom Generieren zur Bearbeitung auf dem Canvas und zum Erstellen von Workflows wechseln können, ohne etwas von Hand neu anzuordnen.
+Ein **Layout-Preset** speichert eine Anordnung von Panels. Unter **Layout presets** im App-Menü stehen zuerst Ihre eigenen und danach die integrierten Presets.
 
 ### Integrierte Presets
 
@@ -179,52 +179,43 @@ Neue Projekte öffnen mit Compose, sofern Sie beim Erstellen keinen anderen Ausg
 
 ### Presets wechseln
 
-Klicken Sie auf den Tab eines Presets oder drücken Sie <kbd>Alt</kbd>+<kbd>1</kbd> bis <kbd>Alt</kbd>+<kbd>4</kbd> für die integrierten Presets. Ein Wechsel ändert nur die Anordnung: Jedes Panel behält seine Inhalte, sodass ein halb geschriebener Prompt oder eine gescrollte Galerie genau so bleibt, wie Sie sie verlassen haben. Ein kurzer Hinweis bestätigt den Wechsel mit **Undo** und weist darauf hin, wenn der Wechsel geändert hat, was **Invoke** ausführt oder wohin die Ergebnisse gehen.
+Wählen Sie ein Preset im Menü oder drücken Sie <kbd>Alt</kbd>+<kbd>1</kbd> bis <kbd>Alt</kbd>+<kbd>4</kbd> für die integrierten Presets. Ein Wechsel ändert nur die Anordnung: Jedes Panel behält seine Inhalte, sodass ein halb geschriebener Prompt oder eine gescrollte Galerie genau so bleibt, wie Sie sie verlassen haben. Ein kurzer Hinweis bestätigt den Wechsel mit **Undo** und weist darauf hin, wenn der Wechsel geändert hat, was **Invoke** ausführt oder wohin die Ergebnisse gehen.
 
-Wenn das Fenster schmal ist, zeigen die Tabs nur ihre Symbole. Fahren Sie mit der Maus über einen Tab, um seinen Namen zu sehen.
+Ein Häkchen markiert das aktive Preset. Ein Punkt zeigt ungespeicherte Änderungen in diesem Projekt.
 
 ### Ein Preset ändern
 
-Sobald Sie Panels verschieben, hinzufügen oder entfernen, zeigt der Tab des aktiven Presets einen Punkt an seinem Symbol, um anzuzeigen, dass das Layout nicht mehr dem gespeicherten Preset entspricht; fahren Sie mit der Maus über den Tab oder fokussieren Sie ihn, um **Unsaved layout changes** zu sehen. Nichts geht verloren, wenn Sie wegwechseln: Jedes Preset behält die Anordnung, in der Sie es verlassen haben, schwebende Fenster eingeschlossen, und beim Zurückwechseln kehrt diese Anordnung zurück, sodass mehrere Presets gleichzeitig ungespeicherte Änderungen haben können. Diese Arbeitsanordnungen gehören zum Projekt und werden mit ihm gespeichert; andere Projekte öffnen jedes Preset so, wie es gespeichert wurde.
+Beim Zurückwechseln sehen Sie auch schwebende Fenster wieder an ihrem Platz. Andere Projekte verwenden das gespeicherte Layout.
 
-Klicken Sie auf den Pfeil am aktiven Tab oder klicken Sie mit der rechten Maustaste auf einen beliebigen Tab, um das Preset-Menü zu öffnen:
-
-- **Save changes** speichert die Anordnung des Presets im Preset, sodass es künftig so geöffnet wird. Bei einem nicht aktiven Tab speichert es die Anordnung, in der dieses Preset verlassen wurde, ohne dorthin zu wechseln.
-- **Revert layout to saved preset** stellt die Panels so wieder her, wie das Preset sie gespeichert hat. Das erneute Auswählen des aktiven Presets über sein Tastenkürzel (<kbd>Alt</kbd>+<kbd>1</kbd> bis <kbd>Alt</kbd>+<kbd>4</kbd>) oder über die Befehlspalette bewirkt dasselbe. Bei einem nicht aktiven Tab verwirft es die ungespeicherte Anordnung dieses Presets. In beiden Fällen holt **Undo** im Hinweis oder <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd> die Anordnung zurück.
-- **Edit preset…** ändert Name, Symbol und Standard-Routing des Presets.
-- **Delete preset…** entfernt ein von Ihnen erstelltes Preset.
-- **Manage presets** öffnet die Liste aller Presets.
-- Bei einem nicht aktiven Tab wechselt **Switch to this layout** zu diesem Layout.
+Öffnen Sie für das aktive Layout **Layout presets** und wählen Sie **Save changes** oder **Revert layout to saved preset**. Mit **Undo** im Hinweis können Sie das Zurücksetzen rückgängig machen.
 
 Sie können auch Änderungen an den integrierten Presets speichern. Ihre Version ersetzt das Original nur für Ihr Konto, und Sie können das Original jederzeit über **Manage presets** wiederherstellen.
 
 ### Ein eigenes Preset erstellen
 
 1. Ordnen Sie die Panels so an, wie Sie es möchten.
-2. Klicken Sie auf die Schaltfläche **+** rechts neben den Preset-Tabs (**Save this layout as a new preset**).
-3. Geben Sie in **Save as new preset** einen **Preset name** ein und wählen Sie ein **Icon** für den Tab.
+2. Wählen Sie im App-Menü **Layout presets** → **Save this layout as a new preset**.
+3. Geben Sie in **Save as new preset** einen **Preset name** ein und wählen Sie ein **Icon**.
 4. Wählen Sie die **Default source**, also das Panel, aus dem **Invoke** seine Einstellungen liest (etwa Generate oder Workflow), und die **Default destination**, **Canvas** oder **Gallery**.
 5. Klicken Sie auf **Save preset**.
 
-Das neue Preset erfasst die gesamte Anordnung, einschließlich schwebender Fenster und ihrer Positionen. Es wird zum aktiven Preset und erhält einen Tab am Ende der Zeile; das Preset, von dem Sie ausgegangen sind, behält seine gespeicherte Anordnung.
+Das neue Preset wird aktiv und enthält auch schwebende Fenster und ihre Positionen.
 
 ### Presets verwalten
 
-**Manage presets** listet alle Presets in der Reihenfolge der Tabs auf. Dort können Sie:
+Öffnen Sie für diese Änderungen **Layout presets** → **Manage presets**.
 
-- Presets an ihrem Griff ziehen, um die Reihenfolge der Tabs zu ändern;
+- Ziehen Sie am Griff, um die Reihenfolge innerhalb einer Menügruppe zu ändern.
 - auf den Stift klicken, um Name, Symbol und Routing eines Presets zu bearbeiten;
 - ein geändertes integriertes Preset auf seine ursprüngliche Anordnung zurücksetzen. Geänderte integrierte Presets sind mit einem Punkt markiert;
 - von Ihnen erstellte Presets löschen. Integrierte Presets lassen sich nicht löschen.
-
-Sie können Tabs auch durch Ziehen in der oberen Leiste neu anordnen. Mit der Tastatur fokussieren Sie einen Tab, drücken <kbd>Space</kbd>, verschieben ihn mit den Pfeiltasten und drücken erneut <kbd>Space</kbd>, um ihn abzulegen.
 
 Das Löschen eines Presets entfernt nur das gespeicherte Preset. Projekte, die es verwendet haben, behalten ihre aktuelle Anordnung.
 
 ## Was wo gespeichert wird
 
 - **Die aktuelle Anordnung gehört zum Projekt.** Jedes Projekt merkt sich seine eigenen Panels, Größen, die zentrale Ansicht und schwebende Fenster, sodass ein Projektwechsel auch das Layout wechselt. Siehe [Mit Projekten arbeiten](/users-guide/projects/introduction/).
-- **Presets gehören zu Ihrem Konto.** Eigene Presets, Änderungen an integrierten Presets und die Reihenfolge der Tabs stehen in allen Ihren Projekten zur Verfügung. Bei [mehreren Benutzern](/configuration/multi-user-mode/user-guide/) hat jede Person ihre eigenen Presets.
+- **Presets gehören zu Ihrem Konto.** Eigene Presets, Änderungen an integrierten Presets und die Reihenfolge der Presets stehen in allen Ihren Projekten zur Verfügung. Bei [mehreren Benutzern](/configuration/multi-user-mode/user-guide/) hat jede Person ihre eigenen Presets.
 
 Um neu zu beginnen, wählen Sie **Revert layout to saved preset** in der Befehlspalette oder **Reset layout** unter **Data & workspace** in Settings. Beides stellt die Panels des aktuellen Projekts so wieder her, wie das aktive Preset sie gespeichert hat, und der darauf folgende Hinweis bietet **Undo** an. Das ist etwas anderes als **Restore built-in** in **Manage presets**, das ein integriertes *Preset selbst* auf die Version zurücksetzt, die Invoke mitliefert.
 

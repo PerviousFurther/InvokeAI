@@ -7,9 +7,7 @@ Invoke's UI is made possible by many contributors and open-source libraries. Tha
 
 ## Dev environment
 
-Follow the [dev environment](/development/setup/dev-environment/) guide to get set up. The default UI lives in `invokeai/frontend/webv2`. Run `make frontend-install`, then `make frontend-dev`; `make frontend-build` builds the bundle served by `invokeai-web`. The existing `frontendv2-*` targets remain aliases.
-
-`invokeai/frontend/webv1` is the legacy frontend. Build it with `make frontend-legacy-build` and select it with `invokeai-web --web-legacy`. `--webv2` remains a compatibility alias for the default UI. Close other editor tabs before switching frontends on the same origin. Existing browser storage and project recovery data retain their names and formats; switching frontends does not migrate or erase them.
+Follow the [dev environment](/development/setup/dev-environment/) guide to get set up. The UI lives in `invokeai/frontend/webv2`. Run `make frontend-install`, then `make frontend-dev`; `make frontend-build` builds the bundle served by `invokeai-web`. The existing `frontendv2-*` targets and the `--webv2` CLI flag remain compatibility aliases.
 
 ## Package scripts
 
@@ -23,11 +21,11 @@ Run these in `invokeai/frontend/webv2`:
 - `test:browser`: run Chromium interaction tests
 - `check:release`: run the complete release gates, including performance, project-file, and accessibility journeys
 
-The legacy package has its own scripts and lockfile. Frontend CI runs webv2's checks and release gate; legacy lint and tests remain available locally. See each package's `AGENTS.md` for its commands and ownership rules.
+Frontend CI runs webv2's checks and release gate. See `invokeai/frontend/webv2/AGENTS.md` for its commands and ownership rules.
 
 ## Type generation
 
-The shared `invokeai/frontend/api` package owns OpenAPI/type generation for backend contracts. CI checks these artifacts independently of either UI package. We use [openapi-typescript] to generate types from the app's OpenAPI schema. The generated types are committed to the repo in [schema.ts].
+The shared `invokeai/frontend/api` package owns OpenAPI/type generation for backend contracts. CI checks these artifacts independently of the UI package. We use [openapi-typescript] to generate types from the app's OpenAPI schema. The generated types are committed to the repo in [schema.ts].
 
 If you make backend changes, it's important to regenerate the frontend types:
 
@@ -91,7 +89,7 @@ Ping `@psychedelicious` on [discord] in the `#frontend-dev` channel or in the fe
 
 ## Code conventions
 
-Follow `invokeai/frontend/webv2/AGENTS.md` and its `ARCHITECTURE.md` for ownership, state, React, persistence, and product-quality rules. The linked Redux and control-layer guides describe the legacy frontend.
+Follow `invokeai/frontend/webv2/AGENTS.md` and its `ARCHITECTURE.md` for ownership, state, React, persistence, and product-quality rules.
 
 ## Commit format
 
@@ -117,7 +115,6 @@ Colocate unit tests and Chromium browser tests with the owning code. Use real br
 ## Other docs
 
 - [Workflows - Design and Implementation]
-- [State Management]
 
 [discord]: https://discord.gg/ZmtBAhwWhy
 [i18next]: https://github.com/i18next/react-i18next
@@ -126,4 +123,3 @@ Colocate unit tests and Chromium browser tests with the owning code. Use real br
 [schema.ts]: https://github.com/invoke-ai/InvokeAI-7/blob/main/invokeai/frontend/api/schema.ts
 [conventional commits]: https://www.conventionalcommits.org/en/v1.0.0/
 [Workflows - Design and Implementation]: ./workflows/
-[State Management]: ./state-management/

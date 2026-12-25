@@ -15,6 +15,7 @@ import { MenuContent, MenuHeadingGroup, MenuItem } from '@platform/ui/Menu';
 import { MiddleTruncate } from '@platform/ui/MiddleTruncate';
 import { RenameDialog } from '@platform/ui/RenameDialog';
 import { toaster } from '@platform/ui/toaster';
+import { Tooltip, useTooltipTriggerIds } from '@platform/ui/Tooltip';
 import { QueueCircularProgress } from '@workbench/components/QueueProgressIndicator';
 import { formatRelativeTime } from '@workbench/launchpad/formatRelativeTime';
 import { refreshProjectLibrary, renameLibraryProject, useProjectLibrarySelector } from '@workbench/projects/library';
@@ -44,7 +45,7 @@ import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { projectSwitcherStore, setProjectSwitcherOpen } from './projectSwitcherStore';
-import { HIDE_BELOW_PROJECT_NAME_WIDTH } from './topbarBreakpoints';
+import { HIDE_BELOW_PROJECT_NAME_WIDTH, PHONE_MEDIA } from './topbarBreakpoints';
 import { TopbarMenuChevron } from './TopbarMenuChevron';
 
 // The dialog reads the gallery's board query, and this host sits in a boot graph the performance gates pin by source
@@ -64,11 +65,15 @@ const LazyOpenProjectDialog = lazy(() =>
 // Modal from the request onward: while the dialog's module is still on its way, shortcuts must already be off.
 const PENDING_DIALOG = <Dialog.Pending />;
 
+const ATTENTION_CSS = {
+  [PHONE_MEDIA]: { position: 'absolute', insetInlineEnd: '0', top: '0', bg: 'bg.subtle' },
+} as const;
 const MENU_POSITIONING = { placement: 'bottom-start' } as const;
 const RECENT_PROJECT_LIMIT = 5;
 
 export const ProjectSwitcher = () => {
   const { t } = useTranslation();
+  const triggerIds = useTooltipTriggerIds();
   const activeProjectId = useActiveProjectSelector((project) => project.id);
   const activeProjectName = useActiveProjectSelector((project) => project.name);
   const librarySummaries = useProjectLibrarySelector((snapshot) => snapshot.summaries);
@@ -203,33 +208,40 @@ export const ProjectSwitcher = () => {
     .filter((project) => !openProjectIds.has(project.id))
     .slice(0, RECENT_PROJECT_LIMIT);
 
+  const triggerLabel = t(
+    hasProjectNeedingAttention ? 'topbar.projectSwitcher.triggerNeedsAttention' : 'topbar.projectSwitcher.trigger',
+    { name: activeProjectName }
+  );
+
   return (
     <>
-      <Menu.Root open={isMenuOpen} positioning={MENU_POSITIONING} onOpenChange={handleMenuOpenChange}>
-        {/* This labeled trigger supplies its own name; wrapping it with Tooltip would lose the menu anchor ref. */}
-        <Menu.Trigger asChild>
-          <Button
-            ref={triggerRef}
-            aria-label={t(
-              hasProjectNeedingAttention
-                ? 'topbar.projectSwitcher.triggerNeedsAttention'
-                : 'topbar.projectSwitcher.trigger',
-              { name: activeProjectName }
-            )}
-            className="group"
-            px="2"
-            size="lg"
-            variant="ghost"
-            onContextMenu={handleTriggerContextMenu}
-          >
-            <Icon as={isMenuOpen ? FolderOpenIcon : FolderIcon} boxSize="4" flexShrink={0} />
-            <MiddleTruncate css={HIDE_BELOW_PROJECT_NAME_WIDTH} fontWeight="500" minW="0" text={activeProjectName} />
-            {hasProjectNeedingAttention ? (
-              <Icon as={TriangleAlertIcon} boxSize="3.5" color="fg.warning" flexShrink={0} />
-            ) : null}
-            <TopbarMenuChevron />
-          </Button>
-        </Menu.Trigger>
+      <Menu.Root ids={triggerIds} open={isMenuOpen} positioning={MENU_POSITIONING} onOpenChange={handleMenuOpenChange}>
+        <Tooltip content={triggerLabel} ids={triggerIds}>
+          <Menu.Trigger asChild>
+            <Button
+              ref={triggerRef}
+              aria-label={triggerLabel}
+              className="group"
+              px="2"
+              size="lg"
+              variant="ghost"
+              onContextMenu={handleTriggerContextMenu}
+            >
+              <Icon as={isMenuOpen ? FolderOpenIcon : FolderIcon} boxSize="4" flexShrink={0} />
+              <MiddleTruncate
+                css={HIDE_BELOW_PROJECT_NAME_WIDTH}
+                fontWeight="500"
+                minW="0"
+                text={activeProjectName}
+                title={undefined}
+              />
+              {hasProjectNeedingAttention ? (
+                <Icon as={TriangleAlertIcon} boxSize="3.5" css={ATTENTION_CSS} color="fg.warning" flexShrink={0} />
+              ) : null}
+              <TopbarMenuChevron />
+            </Button>
+          </Menu.Trigger>
+        </Tooltip>
         <Portal>
           <Menu.Positioner>
             <MenuContent maxW="22rem" minW="18rem">

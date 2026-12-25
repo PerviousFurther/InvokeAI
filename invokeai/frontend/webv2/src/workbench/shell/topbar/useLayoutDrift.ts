@@ -47,7 +47,6 @@ const selectDrift = ({ account, activeProject }: WorkbenchSnapshot): DriftSelect
   };
 };
 
-/** Read active preset immediately so the pressed tab acknowledges before debounced drift settles. */
 export const useActiveLayoutPresetId = (): LayoutPresetId =>
   useWorkbenchSelector(selectActiveLayoutPresetId, Object.is);
 

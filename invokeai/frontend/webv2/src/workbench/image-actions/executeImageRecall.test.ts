@@ -303,6 +303,48 @@ describe('executeImageRecall', () => {
     }
   });
 
+  it.each([true, false])(
+    'keeps SDXL detail settings when the MOSS main is unavailable (recorded passes: %s)',
+    async (hasPasses) => {
+      const { add, commands, setSettings } = createCommands();
+      const t = await createRecallTranslator('en');
+      const externalModel = { base: 'sd-1', key: 'detail', name: 'Detail', type: 'main', format: 'diffusers' };
+      galleryApi.galleryImages.metadata.mockResolvedValue({
+        model: { base: 'moss-image', key: 'missing', type: 'main', name: 'Missing MOSS' },
+        generation_mode: 'moss_image_txt2img',
+        positive_prompt: 'recalled prompt',
+        ...(hasPasses && { adetailer: JSON.stringify([{ detector: 'hand', externalModel, isEnabled: true }]) }),
+      });
+      await expect(
+        executeImageRecall({
+          queryClient,
+          t,
+          commands,
+          getGenerateValues: () => ({
+            modelKey: model.key,
+            adetailer: [{ detector: 'face', detailPrompt: 'keep', isEnabled: true }],
+          }),
+          image,
+          kind: 'all',
+          models: [model],
+          projectId: 'project-1',
+        })
+      ).resolves.toBe(true);
+      expect(setSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          positivePrompt: 'recalled prompt',
+          adetailer: [expect.objectContaining({ detector: 'face', detailPrompt: 'keep' })],
+        }),
+        'project-1'
+      );
+      expect(add).toHaveBeenCalledWith({
+        kind: 'info',
+        title: 'Some image data was not recalled',
+        message: 'MOSS-Image unavailable. ADetailer unchanged.',
+      });
+    }
+  );
+
   it('reports a recorded refiner that is not installed while applying the rest', async () => {
     const { add, commands, setSettings } = createCommands();
     const t = await createRecallTranslator('en');

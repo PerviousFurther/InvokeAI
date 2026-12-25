@@ -2,14 +2,13 @@ import { ChakraProvider, Menu } from '@chakra-ui/react';
 import { apiFetchJson } from '@platform/transport/http';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { system } from '@theme/system';
+import { DonationMenuItem } from '@workbench/launchpad/HelpMenu';
 import { createInstance } from 'i18next';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-
-import { DonationMenuItem } from './DonationMenuItem';
 
 vi.mock('@platform/transport/http', () => ({ apiFetchJson: vi.fn() }));
 

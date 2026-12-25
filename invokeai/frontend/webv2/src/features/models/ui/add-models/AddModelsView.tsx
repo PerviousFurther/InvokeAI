@@ -156,7 +156,15 @@ export const AddModelsView = () => {
   const canScan = kind.localKind === 'folder';
   const canPull = kind.isInstallable && !canScan;
 
-  const bundles = useMemo(() => (response ? Object.values(response.starter_bundles) : []), [response]);
+  const bundles = useMemo(
+    () =>
+      response
+        ? Object.entries(response.starter_bundles).map(([id, bundle]) =>
+            id === 'upscalers' ? { ...bundle, name: t('models.upscalers') } : bundle
+          )
+        : [],
+    [response, t]
+  );
   const selectedBundle = useMemo(
     () => bundles.find((bundle) => bundle.name === selectedBundleName) ?? null,
     [bundles, selectedBundleName]

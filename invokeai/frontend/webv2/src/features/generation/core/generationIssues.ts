@@ -10,6 +10,8 @@ export type GenerateSectionId =
   | 'components'
   | 'dimensions'
   | 'guidance'
+  | 'generateControls'
+  | 'generateDetail'
   | 'model'
   | 'providerOptions'
   | 'refiner'
@@ -36,6 +38,7 @@ export type GenerationIssueFix =
   | { kind: 'clearModel'; key: GenerationIssueModelSlotKey }
   | { kind: 'removeConcept'; modelKey: string }
   | { aspectRatioValue?: number; height: number; kind: 'setDimensions'; width: number }
+  | { kind: 'turnOffDetailer' }
   | { kind: 'turnOffPid' }
   | { kind: 'turnOffReferenceImages'; referenceImageIds: readonly string[] };
 
@@ -103,6 +106,8 @@ export const describeGenerationIssueFix = (
       return t('widgets.generate.issueFixes.remove');
     case 'setDimensions':
       return t('widgets.generate.issueFixes.setSize', { height: fix.height, width: fix.width });
+    case 'turnOffDetailer':
+      return t('widgets.generate.issueFixes.turnOffDetailer');
     case 'turnOffPid':
       return t('widgets.generate.issueFixes.turnOffPid');
     case 'turnOffReferenceImages':
@@ -112,7 +117,7 @@ export const describeGenerationIssueFix = (
 
 /** The patch that applies `fix` to `settings`, read when the fix runs so it acts on the latest values. */
 export const getGenerationIssueFixPatch = (
-  settings: Pick<GenerateSettings, 'loras' | 'referenceImages'>,
+  settings: Pick<GenerateSettings, 'adetailer' | 'loras' | 'referenceImages'>,
   fix: GenerationIssueFix
 ): Partial<GenerateSettings> => {
   switch (fix.kind) {
@@ -128,6 +133,8 @@ export const getGenerationIssueFixPatch = (
         width: fix.width,
         ...(fix.aspectRatioValue === undefined ? {} : { aspectRatioValue: fix.aspectRatioValue }),
       };
+    case 'turnOffDetailer':
+      return { adetailer: (settings.adetailer ?? []).map((pass) => ({ ...pass, isEnabled: false })) };
     case 'turnOffPid':
       return { pidMode: 'off' };
     case 'turnOffReferenceImages': {

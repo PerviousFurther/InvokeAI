@@ -321,6 +321,17 @@ export type QueueItemDeliveryClaim =
   | { kind: 'claimed' | 'delivered' | 'released' }
   | { kind: 'held'; retryInMs: number };
 
+export interface QueueResultReader {
+  preloadImage(itemId: number, imageName: string, sourceQueueItemId: string, queuedAt: string): Promise<void>;
+  getResultImages(
+    itemId: number,
+    sourceQueueItemId: string,
+    queuedAt: string,
+    options?: QueueResultImageOptions
+  ): Promise<QueueResultImage[]>;
+  getResultVideoNames(itemId: number, options?: QueueResultVideoOptions): Promise<string[]>;
+}
+
 export interface QueueBackendPort extends QueueFeatureCommands {
   acknowledgeEnqueue?(projectId: string, sourceQueueItemId: string): Promise<void>;
   /** A claim holds until confirmed, released or expired; a confirmed item is delivered for good. */
@@ -336,13 +347,7 @@ export interface QueueBackendPort extends QueueFeatureCommands {
   enqueueGenerate(request: QueueEnqueueGenerateRequest): Promise<QueueEnqueueResult>;
   enqueueWorkflow(request: QueueEnqueueWorkflowRequest): Promise<QueueEnqueueResult>;
   getItem(itemId: number): Promise<QueueBackendItem>;
-  getResultImages(
-    itemId: number,
-    sourceQueueItemId: string,
-    queuedAt: string,
-    options?: QueueResultImageOptions
-  ): Promise<QueueResultImage[]>;
-  getResultVideoNames(itemId: number, options?: QueueResultVideoOptions): Promise<string[]>;
+  createResultReader(): QueueResultReader;
   /** Hydrate result videos for display; videos that are gone or unreadable are omitted. */
   getResultVideos(videoNames: string[], sourceQueueItemId: string, queuedAt: string): Promise<QueueResultVideo[]>;
   listItems(): Promise<QueueBackendItem[]>;

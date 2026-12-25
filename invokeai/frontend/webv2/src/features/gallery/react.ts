@@ -13,6 +13,7 @@ export {
   useHostGalleryBoards,
   useOptionalGalleryHostProjectContext,
 } from './ui/GalleryUiContext';
+export { GalleryImageCopyHotkey } from './ui/GalleryImageCopyHotkey';
 export { useGalleryImageRecovery } from './ui/useGalleryImageRecovery';
 export { GalleryMediaUsagePanel } from './ui/GalleryMediaUsagePanel';
 export type { GalleryProjectRef } from './core/types';

@@ -171,9 +171,12 @@ export const syncVideoWidgetValuesWithModels = (
     };
   }
 
+  const upscaler = base.postUpscaleModel ? modelsByKey.get(base.postUpscaleModel.key) : null;
   const next: VideoWidgetValues = {
     ...base,
     ...accelerator,
+    // Keep an unavailable selection visible so validation can block the run and the user can turn it off.
+    postUpscaleModel: upscaler?.type === 'spandrel_image_to_image' ? upscaler : base.postUpscaleModel,
     componentSourceModel: syncComponent('componentSourceModel', base.componentSourceModel),
     h3HybridBaseModel: syncComponent('h3HybridBaseModel', base.h3HybridBaseModel),
     h3TextEncoderModel: syncComponent('h3TextEncoderModel', base.h3TextEncoderModel),
@@ -202,6 +205,7 @@ export const syncVideoWidgetValuesWithModels = (
 
   const isUnchanged =
     base === values &&
+    next.postUpscaleModel === values.postUpscaleModel &&
     next.model === values.model &&
     next.modelKey === values.modelKey &&
     next.h3TaskOverride === values.h3TaskOverride &&

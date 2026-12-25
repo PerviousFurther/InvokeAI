@@ -39,8 +39,7 @@ import {
   enqueueGenerate,
   enqueueWorkflow,
   getQueueEnqueueReceipt,
-  getResultImages,
-  getResultVideoNames,
+  createResultReader,
   getResultVideos,
 } from './submissionApi';
 
@@ -85,8 +84,7 @@ export const queueBackend: QueueBackendPort = {
   enqueueWorkflow,
   getEnqueueReceipt: getQueueEnqueueReceipt,
   getItem: async (itemId) => mapQueueBackendItemDTO(await getQueueItem(itemId)),
-  getResultImages,
-  getResultVideoNames,
+  createResultReader,
   getResultVideos,
   listItems: async () => (await listAllQueueItems()).map(mapQueueBackendItemDTO),
   on: (event, handler) => {

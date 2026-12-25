@@ -17,6 +17,9 @@ export {
   isAspectRatioLocked,
   isFluxDypePreset,
   isGenerateLora,
+  isDetailerExternalModel,
+  toDetailerExternalModel,
+  resolveDetailerExternalModel,
   isIdeogram4SamplerPreset,
   isGenerateModelConfig,
   isLoraCompatibleWithModel,
@@ -44,12 +47,15 @@ export {
   normalizeDynamicPromptsSettings,
   normalizeGenerateLora,
   normalizeGenerateSettings,
+  normalizeDetailerPasses,
+  normalizeGenerateControls,
   normalizeMossImageSkipLayers,
   normalizeGenerateWidgetValues,
   normalizeReferenceImageName,
   normalizeReferenceImages,
   syncGenerateWidgetValuesWithModels,
 } from './core/settings';
+export { isDetailerModel } from './core/detailerSupport';
 export {
   coerceSchedulerForGraph,
   createReferenceImageId,

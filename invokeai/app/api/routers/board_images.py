@@ -209,6 +209,7 @@ def add_images_to_board(
     image_names: list[ImageName] = Body(
         description="The names of the images to add", embed=True, max_length=MAX_IMAGE_BATCH_SIZE
     ),
+    only_unassigned: bool = Body(False, description="Skip images already assigned to another board."),
 ) -> AddImagesToBoardResult:
     """Adds a list of images to a board"""
     _assert_board_write_access(board_id, current_user)
@@ -255,13 +256,21 @@ def add_images_to_board(
                 continue
             try:
                 _assert_image_direct_owner(image_name, current_user)
-                old_board_id = (
-                    ApiDependencies.invoker.services.board_image_records.get_board_for_image(image_name) or "none"
-                )
-                ApiDependencies.invoker.services.board_images.add_image_to_board(
-                    board_id=board_id,
-                    image_name=image_name,
-                )
+                if only_unassigned:
+                    # A manual move can race a delayed or retried queue delivery. Decide on the write itself.
+                    if not ApiDependencies.invoker.services.board_images.add_image_to_board(
+                        board_id=board_id, image_name=image_name, only_unassigned=True
+                    ):
+                        continue
+                    old_board_id = "none"
+                else:
+                    old_board_id = (
+                        ApiDependencies.invoker.services.board_image_records.get_board_for_image(image_name) or "none"
+                    )
+                    ApiDependencies.invoker.services.board_images.add_image_to_board(
+                        board_id=board_id,
+                        image_name=image_name,
+                    )
                 added_images.add(image_name)
                 affected_boards.add(board_id)
                 affected_boards.add(old_board_id)

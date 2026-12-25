@@ -24,6 +24,7 @@ import {
 type Props = {
   label: string;
   defaultOpen?: boolean;
+  lazyMount?: boolean;
   /** When set, the open state persists per user across reloads under this id. */
   sectionId?: string;
   /** Shown after the title only while folded; falsy items are skipped. */
@@ -123,6 +124,7 @@ interface MenuFacts {
 export const GenerateCollapsibleSection = ({
   children,
   defaultOpen,
+  lazyMount,
   isChanged,
   label,
   onReset,
@@ -254,6 +256,7 @@ export const GenerateCollapsibleSection = ({
   return (
     <Collapsible.Root
       ref={registerRoot}
+      lazyMount={lazyMount}
       className="generate-section"
       css={SECTION_STYLES}
       data-generate-section={sectionId}

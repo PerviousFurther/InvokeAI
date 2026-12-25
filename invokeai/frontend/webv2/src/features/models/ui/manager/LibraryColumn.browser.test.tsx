@@ -60,7 +60,7 @@ const createDeferred = <T,>() => {
   return { promise, reject, resolve };
 };
 
-const ADD_ACTION = { label: 'Add', onClick: () => undefined };
+const ADD_ACTION = { label: 'Add', onAdd: () => undefined };
 
 const makeMissingRemoteModel = (index: number): ModelConfig =>
   ({

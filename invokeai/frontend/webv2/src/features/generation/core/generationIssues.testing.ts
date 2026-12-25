@@ -31,6 +31,17 @@ const settingsFor = (main: GenerateModelConfig, overrides: Partial<GenerateSetti
   ...overrides,
 });
 const image = { original: { image: { height: 768, image_name: 'reference.png', width: 512 } } };
+const detailPass = {
+  confidence: 0.3,
+  detailPrompt: '',
+  detector: 'face',
+  isEnabled: true,
+  maxDetections: 2,
+  padding: 32,
+  resolution: 1024,
+  strength: 0.4,
+  target: 'face',
+} as const;
 let nameReferences = false;
 const reference = (id: string, config: Record<string, unknown>): GenerateReferenceImage => ({
   config: { image, ...config } as GenerateReferenceImage['config'],
@@ -138,6 +149,8 @@ export const collectGenerationIssueScenarios = ({ namedReferences = false } = {}
       settingsFor(sdxl, { refinerModel: model('sdxl-refiner', { name: 'SDXL Refiner' }) }),
       [sdxl as never]
     ),
+    ...getGenerationValidationIssues(model('z-image'), settingsFor(model('z-image'), { adetailer: [detailPass] })),
+    ...getGenerationValidationIssues(sdxl, settingsFor(sdxl, { adetailer: [detailPass], layerDiffusionEnabled: true })),
     NO_GENERATE_MODEL_ISSUE,
   ];
 

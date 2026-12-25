@@ -1,6 +1,7 @@
 import type { BackendGraphContract } from '@features/generation/core/contracts';
 import type {
   ComponentModelConfig,
+  ControlLayerGraphInput,
   GenerateModelConfig,
   GenerateSettings,
   MainModelConfig,
@@ -11,7 +12,6 @@ import { isPidDecodeNodeType } from '@features/generation/core/pidGraph';
 import { seedArchitectureCapabilities } from '@features/models/core/architectureCapabilities.testing';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ControlLayerGraphInput } from './addControlLayers';
 import type { RegionalGuidanceInput } from './addRegionalGuidance';
 import type { Rect } from './types';
 
@@ -1491,4 +1491,29 @@ describe('compileCanvasGraph — Krea-2 edit references', () => {
       { image_name: 'depth.png' },
     ]);
   });
+});
+
+it.each(['inpaint', 'outpaint'] as const)('protects pixels outside the %s mask after detail passes', (mode) => {
+  const { backendGraph: graph } = compile(sdxlModel, mode, {
+    settings: {
+      adetailer: [
+        {
+          detector: 'face',
+          isEnabled: true,
+          confidence: 0.3,
+          target: 'face',
+          detailPrompt: '',
+          maxDetections: 2,
+          padding: 32,
+          resolution: 768,
+          strength: 0.4,
+        },
+      ],
+    },
+  });
+  expect(graph.nodes.canvas_output.type).toBe('invokeai_img_blend');
+  expect(getEdge(graph, 'canvas_l2i', 'image')?.source.node_id).toBe('detailer_0_final');
+  expect(getEdge(graph, 'canvas_output', 'layer_upper')?.source.node_id).toBe('canvas_l2i');
+  expect(getEdge(graph, 'canvas_output', 'mask')).toBeDefined();
+  expect(() => compile(sdxlModel, mode, { settings: { layerDiffusionEnabled: true } })).toThrow(/Paste-back/);
 });

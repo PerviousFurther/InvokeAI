@@ -15,12 +15,11 @@ Before editing, read every `AGENTS.md` along each target path. Scoped rules add 
 | API, services, invocations | [app/AGENTS.md](invokeai/app/AGENTS.md) |
 | Inference, model management | [backend/AGENTS.md](invokeai/backend/AGENTS.md) |
 | Python tests | [tests/AGENTS.md](tests/AGENTS.md), plus guidance for the code under test |
-| Legacy frontend | [webv1/AGENTS.md](invokeai/frontend/webv1/AGENTS.md) |
 | Shared generated API contracts | [api/AGENTS.md](invokeai/frontend/api/AGENTS.md) |
 | CI, contribution tooling | [.github/AGENTS.md](.github/AGENTS.md) |
 | Documentation | `docs/README.md`, `docs/package.json`. Keep product docs current. |
 
-Frontend work targets **webv2**, served by default. `--webv2` is a compatibility alias; `--web-legacy` selects legacy web. UI investigations: verify build and launch target first. `frontend/api` owns generated OpenAPI/type artifacts.
+Frontend work targets **webv2**, served by default. `--webv2` is a compatibility alias. UI investigations: verify build and launch target first. `frontend/api` owns generated OpenAPI/type artifacts.
 
 Read first:
 
@@ -83,3 +82,8 @@ Milestone = one coherent, commit-ready unit. Run relevant checks and self-review
 - Never commit plans, work logs, investigation notes, review transcripts, handoffs, under any filename. Optional scratch: `.scratch/agents/<task>/`. Never relabel scratch as durable docs.
 - Version durable docs of implemented architecture, decisions, APIs, setup.
 - Check staged diffs and new files for planning material. Ignore rules neither untrack files nor block force-adds. Never force-add planning artifacts. Never add `package-lock.json`/`yarn.lock`.
+
+
+## Local machine's condition
+
+- Since the system might missing some component, so you might need to ask uer for solve that problem.

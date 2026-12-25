@@ -16,7 +16,7 @@ import { Button, IconButton } from '@platform/ui/Button';
 import { Group } from '@platform/ui/Group';
 import { MenuContent } from '@platform/ui/Menu';
 import { MiddleTruncate } from '@platform/ui/MiddleTruncate';
-import { Tooltip } from '@platform/ui/Tooltip';
+import { Tooltip, useTooltipTriggerIds } from '@platform/ui/Tooltip';
 import { getDestinationLabel, getSourceLabel } from '@workbench/invocation';
 import { useQueueChromeActivity } from '@workbench/queue-integration/useActiveQueueProgress';
 import { useOpenWorkbenchWidget } from '@workbench/useOpenWorkbenchWidget';
@@ -32,8 +32,14 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PHONE_MEDIA } from './topbarBreakpoints';
 import { TopbarMenuChevron } from './TopbarMenuChevron';
 
+const QUEUE_BUTTON_CSS = { px: '2', [PHONE_MEDIA]: { px: '1.5', gap: '1' } } as const;
+const REMAINING_CSS = {
+  [PHONE_MEDIA]: { maxW: '5ch', truncate: true },
+  '@media (max-width: 359px)': { display: 'none' },
+} as const;
 const TOOLTIP_CONTENT_PROPS = { maxW: '22rem', p: '0' };
 
 const activityPalettes: Record<QueueActivity, string | undefined> = {
@@ -63,6 +69,7 @@ const itemStatusLabelKeys: Record<QueueItem['status'], string> = {
 
 export const QueueCluster = () => {
   const { t } = useTranslation();
+  const triggerIds = useTooltipTriggerIds();
   const openWorkbenchWidget = useOpenWorkbenchWidget();
   const actions = useQueueActions({ includeOpenQueue: true });
   const cancelCurrent = getQueueAction(actions, 'cancel-current');
@@ -157,7 +164,7 @@ export const QueueCluster = () => {
   }, []);
 
   return (
-    <Menu.Root>
+    <Menu.Root ids={triggerIds}>
       <Group attached colorPalette={activityPalettes[activity]} flexShrink={0}>
         <QueueButtonTooltip
           activity={activity}
@@ -179,12 +186,18 @@ export const QueueCluster = () => {
             overflow="hidden"
             position="relative"
             size="lg"
-            px={2}
+            css={QUEUE_BUTTON_CSS}
             variant={activity === 'idle' ? 'outline' : 'subtle'}
             onClick={handleOpenQueue}
           >
             <Icon as={activityIcons[activity]} position="relative" zIndex="1" />
-            <chakra.span fontVariantNumeric="tabular-nums" position="relative" textAlign="center" zIndex="1">
+            <chakra.span
+              css={REMAINING_CSS}
+              fontVariantNumeric="tabular-nums"
+              position="relative"
+              textAlign="center"
+              zIndex="1"
+            >
               {remaining}
             </chakra.span>
           </Button>
@@ -221,18 +234,13 @@ export const QueueCluster = () => {
             press, so watch the keyboard only while hovered. */}
         {isCancelHovered ? <ShiftKeyWatcher onChange={setIsShiftHeld} /> : null}
 
-        <Menu.Trigger asChild>
-          <IconButton
-            aria-label={t('topbar.queue.actions')}
-            className="group"
-            size="lg"
-            minW="0"
-            w="6"
-            variant="outline"
-          >
-            <TopbarMenuChevron fillTrigger />
-          </IconButton>
-        </Menu.Trigger>
+        <Tooltip content={t('topbar.queue.actions')} ids={triggerIds}>
+          <Menu.Trigger asChild>
+            <IconButton aria-label={t('topbar.queue.actions')} className="group" size="lg" variant="outline">
+              <TopbarMenuChevron fillTrigger />
+            </IconButton>
+          </Menu.Trigger>
+        </Tooltip>
       </Group>
 
       <QueueProgressAnnouncement

@@ -6,6 +6,7 @@ import type {
   QueueItemDeliveryClaim,
   QueueResultImage,
   QueueResultImageOptions,
+  QueueResultReader,
   QueueResultVideo,
   QueueRunOrigin,
 } from '@features/queue/core/types';
@@ -46,6 +47,7 @@ import {
   QueueItemCancelledError,
   QueueItemFailedError,
   type QueueCoordinator,
+  type QueueCoordinatorBackendPort,
   type QueueModelLoadPort,
   type QueueNodeExecutionPort,
   type ReconcileInput,
@@ -54,6 +56,7 @@ import {
 import { createDeliveryConfirmations } from '@features/queue/runtime/deliveryClaims';
 import { createUuid } from '@platform/browser/randomUuid';
 import { mapWithConcurrency } from '@platform/core/concurrency';
+import { getFirstOutputImageName } from '@platform/core/outputImages';
 import { captureAccountScope, isAccountScopeCurrent } from '@platform/state/accountLifecycle';
 import { normalizeServerTimestamp } from '@platform/time/serverTimestamp';
 import { ApiError, getApiErrorMessage, sleep } from '@platform/transport/http';
@@ -404,6 +407,9 @@ const RERUN_CLAIM_TTL_MS = 120_000;
 const RERUN_CLAIM_RENEW_MS = 40_000;
 
 interface RunAttempt {
+  results: QueueResultReader;
+  pendingPreviews: Set<Promise<void>>;
+  attachments: Map<string, Promise<void>>;
   /** Only fresh admissions observed here are known ordinary; restored runs still need metadata validation. */
   ordinaryBackendItemIds?: ReadonlySet<number>;
   generation: number;
@@ -520,12 +526,16 @@ export const createQueueRuntime = ({
   let hasInitialized = false;
   let isInitializing = false;
   let isReconciling = false;
+  let preloading = 0;
   let isDisposed = false;
   let isStarted = false;
   const isActive = (): boolean => !isDisposed && isAccountScopeCurrent(owner);
   const beginAttempt = (projectId: string, queueItemId: string): RunAttempt => {
     const key = getRunKey(projectId, queueItemId);
     const attempt = {
+      results: backend.createResultReader(),
+      pendingPreviews: new Set<Promise<void>>(),
+      attachments: new Map<string, Promise<void>>(),
       ordinaryBackendItemIds: activeAttempts.get(key)?.ordinaryBackendItemIds,
       generation: ++nextAttemptGeneration,
       key,
@@ -936,42 +946,48 @@ export const createQueueRuntime = ({
     return request;
   };
 
-  interface ResultReadTask {
-    execute(): Promise<void>;
-  }
-  const pendingResultReads: ResultReadTask[] = [];
-  let resultReadFlush: Promise<void> | undefined;
-  const scheduleResultReadFlush = (): void => {
-    if (resultReadFlush) {
-      return;
-    }
-    const flush = Promise.resolve().then(async () => {
-      while (pendingResultReads.length > 0) {
-        const batch = pendingResultReads.splice(0);
-        await mapWithConcurrency(batch, QUEUE_RUNTIME_CONCURRENCY, (task) => task.execute());
+  const createTaskQueue = (limit: number) => {
+    const pending: Array<() => Promise<void>> = [];
+    let flush: Promise<void> | undefined;
+    const schedule = (): void => {
+      if (flush) {
+        return;
       }
-    });
-    resultReadFlush = flush.finally(() => {
-      resultReadFlush = undefined;
-      // A read queued after the loop drained but before this settled found the flush still set and did not start one.
-      if (pendingResultReads.length > 0) {
-        scheduleResultReadFlush();
-      }
-    });
-  };
-  const runResultRead = <T>(operation: () => Promise<T>): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
-      pendingResultReads.push({
-        execute: async () => {
+      flush = Promise.resolve()
+        .then(async () => {
+          while (pending.length > 0) {
+            await mapWithConcurrency(pending.splice(0), limit, (task) => task());
+          }
+        })
+        .finally(() => {
+          flush = undefined;
+          if (pending.length > 0) {
+            schedule();
+          }
+        });
+    };
+    const run = <T>(operation: () => Promise<T>): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        pending.push(async () => {
           try {
             resolve(await operation());
           } catch (error) {
             reject(error);
           }
-        },
+        });
+        schedule();
       });
-      scheduleResultReadFlush();
-    });
+    const drain = async () => {
+      // A settling flush may start another for work queued while it drained.
+      for (let active = flush; active; active = flush) {
+        await active.catch(() => undefined);
+      }
+    };
+    return { run, drain };
+  };
+  const { run: runResultRead, drain: drainReads } = createTaskQueue(QUEUE_RUNTIME_CONCURRENCY);
+  // Board writes must not hold up the next finished frame.
+  const { run: attachToBoard, drain: drainAttachments } = createTaskQueue(2);
 
   /** A result already on a board keeps it. */
   const getResultDestinationBoardId = (queueItem: QueueItem): string | null => {
@@ -1009,7 +1025,8 @@ export const createQueueRuntime = ({
   const deliverResultVideos = async (
     projectId: string,
     queueItem: QueueItem,
-    backendItemIds: number[]
+    backendItemIds: number[],
+    results: QueueResultReader
   ): Promise<QueueResultVideo[]> => {
     // Resumed cancellation records can be incomplete, so attachments stay best-effort.
     const deliverableItemIds = backendItemIds.filter(
@@ -1038,7 +1055,7 @@ export const createQueueRuntime = ({
         ? { ...imageOptions, excludeIntermediate: true }
         : imageOptions;
       namesPerItem = await mapWithConcurrency(deliverableItemIds, QUEUE_RUNTIME_CONCURRENCY, (backendItemId) =>
-        runResultRead(() => backend.getResultVideoNames(backendItemId, options))
+        runResultRead(() => results.getResultVideoNames(backendItemId, options))
       );
     } catch (error) {
       recordError(error);
@@ -1114,15 +1131,34 @@ export const createQueueRuntime = ({
       : producedImages;
   };
 
-  const deliverVisibleImages = async (
-    queueItem: QueueItem,
-    allImages: QueueResultImage[]
-  ): Promise<QueueResultImage[]> => {
-    const images = selectVisibleImages(queueItem, allImages);
-
-    await addImagesToDestination(queueItem, images);
-
-    return images;
+  const scheduleImageAttachment = async (attempt: RunAttempt, queueItem: QueueItem, images: QueueResultImage[]) => {
+    if (!getResultDestinationBoardId(queueItem) || !isAttemptCurrent(attempt)) {
+      return;
+    }
+    const unassigned = images.filter((image) => !image.boardId && !attempt.attachments.has(image.imageName));
+    if (!unassigned.length) {
+      return;
+    }
+    const write = attachToBoard(async () => {
+      if (isAttemptCurrent(attempt)) {
+        await addImagesToDestination(queueItem, unassigned);
+      }
+    });
+    for (const image of unassigned) {
+      attempt.attachments.set(image.imageName, write);
+    }
+    try {
+      await write;
+    } catch (error) {
+      for (const image of unassigned) {
+        attempt.attachments.delete(image.imageName);
+      }
+      throw error;
+    } finally {
+      if (isAttemptCurrent(attempt)) {
+        commands.refreshBackendData();
+      }
+    }
   };
 
   const routeRunResults = async (
@@ -1152,9 +1188,16 @@ export const createQueueRuntime = ({
         return;
       }
 
-      const images = await deliverVisibleImages(queueItem, allImages);
+      const images = selectVisibleImages(queueItem, allImages);
+      // Keep the journal open until live writes settle. Retried assignments cannot replace manual moves.
+      await Promise.all(attempt.pendingPreviews);
+      await Promise.allSettled(new Set(attempt.attachments.values()));
+      await scheduleImageAttachment(attempt, queueItem, images);
+      if (!isAttemptCurrent(attempt)) {
+        return;
+      }
       // The run-end video pass retries live routing and covers earlier-session completions; it must never throw.
-      const videos = await deliverResultVideos(projectId, queueItem, backendItemIds);
+      const videos = await deliverResultVideos(projectId, queueItem, backendItemIds, attempt.results);
 
       if (!isAttemptCurrent(attempt)) {
         return;
@@ -1186,10 +1229,19 @@ export const createQueueRuntime = ({
         throw error;
       }
       confirmAdoptedReruns(projectId, queueItem, backendItemIds);
-      if (queueItem.snapshot.destination === 'gallery') {
+      if (
+        queueItem.snapshot.destination === 'gallery' &&
+        (videos.length > 0 || history.getSnapshot().connectionStatus !== 'connected')
+      ) {
         commands.refreshBackendData();
       }
     } catch (error) {
+      if (!isAttemptCurrent(attempt)) {
+        return;
+      }
+
+      // Even if a sibling failed, completed items must finish their board writes before this attempt closes.
+      await Promise.allSettled(new Set(attempt.attachments.values()));
       if (!isAttemptCurrent(attempt)) {
         return;
       }
@@ -1247,7 +1299,7 @@ export const createQueueRuntime = ({
     try {
       const images = isAdoptedRerunDecidedHere(projectId, queueItem, backendItemId)
         ? await runResultRead(() =>
-            backend.getResultImages(
+            attempt.results.getResultImages(
               backendItemId,
               queueItem.id,
               queueItem.snapshot.submittedAt,
@@ -1270,9 +1322,9 @@ export const createQueueRuntime = ({
 
       // A renewal may have found the claim lost while the results loaded; another claimant stages the rerun then.
       const visibleImages = (await isAdoptedRerunStagedHere(projectId, queueItem, backendItemId))
-        ? await deliverVisibleImages(queueItem, images)
+        ? selectVisibleImages(queueItem, images)
         : [];
-      const videos = await deliverResultVideos(projectId, queueItem, [backendItemId]);
+      const videos = await deliverResultVideos(projectId, queueItem, [backendItemId], attempt.results);
 
       if (!isAttemptCurrent(attempt)) {
         return;
@@ -1315,9 +1367,16 @@ export const createQueueRuntime = ({
         throw error;
       }
       confirmAdoptedReruns(projectId, queueItem, [backendItemId]);
-      if (queueItem.snapshot.destination === 'gallery') {
-        commands.refreshBackendData();
-      }
+      void scheduleImageAttachment(attempt, queueItem, visibleImages).catch((error: unknown) => {
+        if (isAttemptCurrent(attempt)) {
+          commands.recordError({
+            area: 'queue-results',
+            message: toErrorMessage(error),
+            namespace: 'queue',
+            projectId,
+          });
+        }
+      });
     } catch (error) {
       if (isAttemptCurrent(attempt)) {
         commands.recordError({
@@ -1387,14 +1446,18 @@ export const createQueueRuntime = ({
     return settled;
   };
 
-  const coordinatorBackend: QueueBackendPort = {
+  const coordinatorBackend: QueueCoordinatorBackendPort = {
     ...backend,
     getResultImages: async (itemId, localQueueItemId, ...rest) => {
       const target = getRouteTarget(history, localQueueItemId);
       if (target?.queueItem && !(await isAdoptedRerunStagedHere(target.project.id, target.queueItem, itemId))) {
         return [];
       }
-      const images = await runResultRead(() => backend.getResultImages(itemId, localQueueItemId, ...rest));
+      const attempt = target && activeAttempts.get(getRunKey(target.project.id, localQueueItemId));
+      if (!attempt) {
+        return [];
+      }
+      const images = await runResultRead(() => attempt.results.getResultImages(itemId, localQueueItemId, ...rest));
       if (target?.queueItem && !(await isAdoptedRerunStagedHere(target.project.id, target.queueItem, itemId))) {
         return [];
       }
@@ -1443,8 +1506,43 @@ export const createQueueRuntime = ({
 
         const attempt = activeAttempts.get(getRunKey(target.project.id, target.queueItem.id));
         if (attempt) {
-          return scheduleResultRoute(target.project.id, target.queueItem, backendItemId, attempt);
+          const preview = scheduleResultRoute(target.project.id, target.queueItem, backendItemId, attempt);
+          if (getResultDestinationBoardId(target.queueItem)) {
+            attempt.pendingPreviews.add(preview);
+            void preview.then(() => attempt.pendingPreviews.delete(preview));
+          }
+          return preview;
         }
+      },
+      onImageOutput: (queueItemId, event) => {
+        if (!isActive() || preloading >= 2 || parseQueueItemOrigin(event.origin) !== queueItemId) {
+          return;
+        }
+        const target = getRouteTarget(history, queueItemId);
+        if (!target?.queueItem || target.project.id !== parseQueueItemOriginProjectId(event.origin)) {
+          return;
+        }
+        const { snapshot } = target.queueItem;
+        // Canvas staging outputs are intentionally intermediate. Only warm an explicitly selected result there.
+        if (
+          snapshot.resultNodeIds
+            ? !snapshot.resultNodeIds.includes(event.invocation_source_id)
+            : event.invocation?.is_intermediate !== false
+        ) {
+          return;
+        }
+        const name = getFirstOutputImageName(event.result);
+        const attempt = activeAttempts.get(getRunKey(target.project.id, queueItemId));
+        if (!attempt || !name || getSubmissionInputMediaNames(target.queueItem).imageNames.has(name)) {
+          return;
+        }
+        preloading += 1;
+        const release = () => {
+          preloading -= 1;
+        };
+        void attempt.results
+          .preloadImage(event.item_id, name, queueItemId, snapshot.submittedAt)
+          .then(release, release);
       },
       onFirstProgressFrame: ({ itemIndex, queueItemId }) => {
         if (!isActive()) {
@@ -1808,10 +1906,11 @@ export const createQueueRuntime = ({
   const readUnadoptedRerunImages = async (
     event: QueueItemStatusChangedEvent,
     queueItemId: string,
-    run: QueueItem | undefined
+    run: QueueItem | undefined,
+    results: QueueResultReader
   ): Promise<QueueResultImage[]> => {
     const read = (options?: QueueResultImageOptions) =>
-      runResultRead(() => backend.getResultImages(event.item_id, queueItemId, event.created_at, options));
+      runResultRead(() => results.getResultImages(event.item_id, queueItemId, event.created_at, options));
 
     if (run) {
       return selectVisibleImages(run, await read(getQueueItemResultImageOptions(run)));
@@ -1870,6 +1969,7 @@ export const createQueueRuntime = ({
       }
     };
 
+    const results = backend.createResultReader();
     if (event.destination === 'gallery') {
       if (!run || !target || !queueItemId) {
         commands.refreshBackendData();
@@ -1877,8 +1977,10 @@ export const createQueueRuntime = ({
       }
       // Video graphs leave their output unboarded, so videos need the same board routing as an adopted rerun's.
       void Promise.all([
-        readUnadoptedRerunImages(event, queueItemId, run).then((images) => addImagesToDestination(run, images)),
-        deliverResultVideos(target.project.id, run, [event.item_id]),
+        readUnadoptedRerunImages(event, queueItemId, run, results).then((images) =>
+          addImagesToDestination(run, images)
+        ),
+        deliverResultVideos(target.project.id, run, [event.item_id], results),
       ])
         .catch(recordError)
         .finally(() => {
@@ -1915,7 +2017,7 @@ export const createQueueRuntime = ({
       // The candidate read model remains authoritative even if a routing callback stages and then throws.
       let isStaged = false;
       try {
-        const images = await readUnadoptedRerunImages(event, queueItemId, run);
+        const images = await readUnadoptedRerunImages(event, queueItemId, run, results);
         // A read slower than the claim lasts may have let another claimant stage it meanwhile.
         if (
           images.length > 0 &&
@@ -2797,12 +2899,12 @@ export const createQueueRuntime = ({
     }
 
     coordinator.dispose();
+    for (const route of pendingResultRoutes.values()) {
+      route.settle();
+    }
     pendingResultRoutes.clear();
     await resultRoutingFlush?.catch(() => undefined);
-    // A settling flush may start another for reads queued while it drained.
-    for (let flush = resultReadFlush; flush; flush = resultReadFlush) {
-      await flush.catch(() => undefined);
-    }
+    await Promise.all([drainReads(), drainAttachments()]);
     await Promise.all(
       [...cancellationOperations.values(), ...submissionOperations.values(), ...lockRequests.values()].map(
         (operation) => operation.catch(() => undefined)

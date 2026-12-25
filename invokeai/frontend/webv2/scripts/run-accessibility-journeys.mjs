@@ -7,7 +7,13 @@ import { chromium } from 'playwright';
 
 import { assertNoAxeViolations } from './accessibility/axe.mjs';
 import { startAssetFaultProxy } from './asset-fault-proxy.mjs';
-import { observeBrowserDiagnostics, waitForRenderedMedia, withBrowserNavigation } from './browser-validation.mjs';
+import {
+  openLayoutPresets,
+  layoutPresetItem,
+  observeBrowserDiagnostics,
+  waitForRenderedMedia,
+  withBrowserNavigation,
+} from './browser-validation.mjs';
 import { MOCK_BACKEND_REPRESENTATIVE_VIDEO_NAME } from './mock-backend-fixtures.mjs';
 import { startMockBackend } from './mock-backend.mjs';
 import { killPreview, spawnPreview } from './preview-server.mjs';
@@ -133,11 +139,9 @@ const waitForNodes = async (page) => {
   await page.getByText('fixture-pack-01', { exact: true }).waitFor();
 };
 
-const presetStrip = (page) => page.getByRole('tablist', { exact: true, name: 'Layout preset' });
-
 const waitForWorkbench = async (page) => {
   await page.getByRole('main', { exact: true, name: 'Fixture Project 001' }).waitFor();
-  await presetStrip(page).waitFor();
+  await page.getByRole('banner').getByRole('button', { exact: true, name: 'Open menu' }).waitFor();
   await waitForRenderedMedia(page);
 };
 
@@ -153,16 +157,9 @@ const BUILT_IN_BOTTOM_WIDGETS = [
 const centerViewTrigger = (page, label) => page.getByRole('button', { exact: true, name: `Center view: ${label}` });
 
 const selectLayoutPreset = async (page, preset, centerView) => {
-  // Custom presets and Workflow tabs can share prefixes.
-  const name = new RegExp(`^${preset}(, unsaved changes)?$`);
-  const strip = presetStrip(page);
-  const selected = strip.getByRole('tab', { name, selected: true });
-
-  if ((await selected.count()) === 0) {
-    await strip.getByRole('tab', { name }).click();
-  }
-
-  await selected.waitFor();
+  await openLayoutPresets(page);
+  await layoutPresetItem(page, preset).click();
+  await layoutPresetItem(page, preset).waitFor({ state: 'hidden' });
   await centerViewTrigger(page, centerView).waitFor();
 };
 
@@ -637,17 +634,16 @@ const runResponsiveTopbarJourney = async (browser) => {
       .getByRole('button', { name: /^167 (?:images remaining|items waiting for the connection)\. Open queue$/ })
       .waitFor();
 
-    for (const width of [1_024, 900]) {
+    for (const width of [1_024, 900, 390, 320]) {
       await page.setViewportSize({ height: 900, width });
       await waitForSettledDocument(page);
 
       const metrics = await page.locator('header').evaluate((header) => {
         const bounds = header.getBoundingClientRect();
-        const zones = [...header.children].map((element) => element.getBoundingClientRect());
-        const centerZone = zones[1];
+        const zones = [...header.firstElementChild.children].map((element) => element.getBoundingClientRect());
 
         return {
-          centerOffset: Math.abs(bounds.left + bounds.width / 2 - (centerZone.left + centerZone.width / 2)),
+          zoneCount: zones.length,
           clientWidth: header.clientWidth,
           controlsInsideHeader: [...header.querySelectorAll('button')].every((button) => {
             const controlBounds = button.getBoundingClientRect();
@@ -671,10 +667,7 @@ const runResponsiveTopbarJourney = async (browser) => {
       );
       assert.equal(metrics.controlsInsideHeader, true, `Every topbar control must remain visible at ${width}px.`);
       assert.equal(metrics.zonesDoNotOverlap, true, `Topbar zones must not overlap at ${width}px.`);
-      assert.ok(
-        metrics.centerOffset <= 0.5,
-        `The preset strip must be centered at ${width}px (offset: ${metrics.centerOffset.toFixed(2)}px).`
-      );
+      assert.equal(metrics.zoneCount, 2, 'Navigation and invocation should use separate ends of the topbar.');
     }
 
     if (pageErrors.length > 0) {
@@ -849,12 +842,16 @@ const runTopbarMenuJourney = async (browser) => {
       0
     );
 
+    const presetsItem = appMenu.getByRole('menuitem', { exact: true, name: 'Layout presets' });
+    const presetsValue = await presetsItem.getAttribute('data-value');
+    assert.ok(presetsValue);
     const menuItemValues = await appMenu.evaluate((menu) =>
       [...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.getAttribute('data-value'))
     );
     assert.deepEqual(menuItemValues.slice(0, 3), ['launchpad', 'settings', 'command-palette']);
     assert.deepEqual(menuItemValues.slice(menuItemValues.indexOf('queue')), [
       'queue',
+      presetsValue,
       'widgets',
       'donate',
       'whats-new',
@@ -866,7 +863,7 @@ const runTopbarMenuJourney = async (browser) => {
 
     await appMenu.press('End');
     assert.equal(await appMenu.getAttribute('aria-activedescendant'), await discordItem.getAttribute('id'));
-    for (const item of [documentationItem, whatsNewItem, donationItem, widgetsItem, queueItem]) {
+    for (const item of [documentationItem, whatsNewItem, donationItem, widgetsItem, presetsItem, queueItem]) {
       await appMenu.press('ArrowUp');
       assert.equal(await appMenu.getAttribute('aria-activedescendant'), await item.getAttribute('id'));
     }
@@ -931,52 +928,26 @@ const runTopbarMenuJourney = async (browser) => {
 
     const customPresetNames = ['Custom One', 'Custom Two', 'Custom Three', 'Custom Four', 'Custom Five', 'Custom Six'];
     for (const presetName of customPresetNames) {
-      await page.getByRole('button', { exact: true, name: 'Save this layout as a new preset' }).click();
+      await openLayoutPresets(page);
+      await page.getByRole('menuitem', { exact: true, name: 'Save this layout as a new preset' }).click();
       const savePresetDialog = page.getByRole('dialog', { exact: true, name: 'Save as new preset' });
       await savePresetDialog.getByRole('textbox', { exact: true, name: 'Preset name' }).fill(presetName);
       await savePresetDialog.getByRole('button', { exact: true, name: 'Save preset' }).click();
       await savePresetDialog.waitFor({ state: 'hidden' });
     }
+    await openLayoutPresets(page);
     for (const presetName of customPresetNames) {
-      await page.getByRole('tab', { exact: true, name: presetName }).waitFor();
+      await layoutPresetItem(page, presetName).waitFor();
     }
-    assert.equal(await page.getByRole('button', { name: /^More layout presets/ }).count(), 0);
-    const presetScroller = page.locator('[data-layout-preset-scroll]');
-    await presetScroller.waitFor();
-    const presetScrollerMetrics = await presetScroller.evaluate((scroller) => ({
-      clientWidth: scroller.clientWidth,
-      scrollWidth: scroller.scrollWidth,
-    }));
-    assert.ok(presetScrollerMetrics.scrollWidth > presetScrollerMetrics.clientWidth);
-    const savePresetButton = page.getByRole('button', { exact: true, name: 'Save this layout as a new preset' });
-    const [scrollerBounds, savePresetBounds] = await Promise.all([
-      presetScroller.boundingBox(),
-      savePresetButton.boundingBox(),
-    ]);
-    assert.ok(scrollerBounds);
-    assert.ok(savePresetBounds);
-    assert.ok(savePresetBounds.x >= scrollerBounds.x + scrollerBounds.width);
-    assert.ok(savePresetBounds.x + savePresetBounds.width <= 1_440);
-    const horizontalScroll = await presetScroller.evaluate(async (scroller) => {
-      scroller.scrollLeft = scroller.scrollWidth;
-      await new Promise((resolveFrame) => {
-        requestAnimationFrame(resolveFrame);
-      });
-
-      return scroller.scrollLeft;
-    });
-    assert.ok(horizontalScroll > 0);
+    assert.equal(await layoutPresetItem(page, customPresetNames.at(-1)).getAttribute('aria-checked'), 'true');
+    assert.equal(await layoutPresetItem(page, 'Edit').getAttribute('aria-checked'), 'false');
+    await layoutPresetItem(page, 'Edit').click();
+    await centerViewTrigger(page, 'Canvas').waitFor();
     const presetLayoutMetrics = await page.getByRole('banner').evaluate((header) => ({
       clientWidth: header.clientWidth,
       scrollWidth: header.scrollWidth,
     }));
     assert.equal(presetLayoutMetrics.scrollWidth, presetLayoutMetrics.clientWidth);
-
-    await page.getByRole('tab', { name: /^Edit(?:, unsaved changes)?$/ }).click({ button: 'right' });
-    const switchLayout = page.getByRole('menuitem', { exact: true, name: 'Switch to this layout' });
-    await switchLayout.waitFor();
-    assert.equal(await switchLayout.locator('svg.lucide-check').count(), 0);
-    assert.equal(await switchLayout.locator('svg.lucide-arrow-right').count(), 1);
 
     if (pageErrors.length > 0) {
       throw new AggregateError(pageErrors, `${id} raised uncaught browser errors.`);

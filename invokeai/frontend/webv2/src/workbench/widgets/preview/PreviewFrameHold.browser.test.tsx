@@ -53,11 +53,17 @@ const settle = (): Promise<void> =>
     });
   });
 
-const frame = (source: StreamingImageSource, holdSource: StreamingImageSource | null, onSourceLoaded: () => void) => (
+const frame = (
+  source: StreamingImageSource,
+  holdSource: StreamingImageSource | null,
+  onSourceLoaded: () => void,
+  placeholderSrc?: string
+) => (
   <PreviewFrame
     frameHeight={8}
     frameWidth={8}
     holdSource={holdSource}
+    placeholderSrc={placeholderSrc}
     isLive={false}
     shouldAntialiasLiveImage={false}
     source={{ itemKey: 'image:finished', kind: 'image', source }}
@@ -99,6 +105,28 @@ describe('PreviewFrame hold', () => {
 
     expect(host?.querySelector('img[aria-hidden="true"]')).toBeNull();
     expect(host?.querySelector<HTMLImageElement>('img[alt="finished"]')?.style.visibility).toBe('');
+    expect(onSourceLoaded).toHaveBeenCalledWith(finished.src);
+  });
+
+  it('replaces the held frame only once the thumbnail loads, without settling the full image', () => {
+    const finished = createSource('finished', 'fallback');
+    const held = createSource('held', 'live');
+    const thumbnail = createSource('thumbnail', 'fallback');
+    const onSourceLoaded = vi.fn();
+    render(frame(finished, held, onSourceLoaded, thumbnail.src));
+    const [placeholder, hold] = host!.querySelectorAll<HTMLImageElement>('img[aria-hidden="true"]');
+    expect(hold?.getAttribute('src')).toBe(held.src);
+    expect(placeholder?.getAttribute('src')).toBe(thumbnail.src);
+    act(() => {
+      placeholder!.dispatchEvent(new Event('load'));
+    });
+    expect(hold?.isConnected).toBe(false);
+    expect(placeholder?.isConnected).toBe(true);
+    expect(onSourceLoaded).not.toHaveBeenCalled();
+    act(() => {
+      host!.querySelector('img[alt="finished"]')!.dispatchEvent(new Event('load'));
+    });
+    expect(placeholder?.isConnected).toBe(false);
     expect(onSourceLoaded).toHaveBeenCalledWith(finished.src);
   });
 

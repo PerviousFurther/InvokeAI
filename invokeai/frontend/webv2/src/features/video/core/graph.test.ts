@@ -638,6 +638,32 @@ describe('compileVideoGraph — LTX-2', () => {
     expect(loader.text_encoder_model).toEqual(LTX2_ENCODER);
   });
 
+  it('interpolates only the refined picture, then upscales the decoded clip at the queue result id', () => {
+    const model = ltx2Model('ltx2_dev');
+    const settings = ltx2SettingsFor(model, {
+      targetResolution: '1024p',
+      temporalUpsample: true,
+      fps: 24,
+      postUpscaleScale: 1.5,
+      postUpscaleModel: { base: 'any', type: 'spandrel_image_to_image', name: 'Frame model', key: 'upscaler' },
+    });
+    const { backendGraph } = compileVideoGraph(settings, model);
+    expect(
+      hasEdge(backendGraph, 'model_loader', 'temporal_latent_upsampler', 'temporal_upsample', 'latent_upsampler')
+    ).toBe(true);
+    expect(hasEdge(backendGraph, 'refine_latents', 'video_latents', 'temporal_upsample', 'video_latents')).toBe(true);
+    expect(hasEdge(backendGraph, 'temporal_upsample', 'latents', 'base_video', 'video_latents')).toBe(true);
+    expect(hasEdge(backendGraph, 'refine_latents', 'audio_latents', 'base_video', 'audio_latents')).toBe(true);
+    expect(backendGraph.nodes.base_video).toMatchObject({ fps: 48, is_intermediate: true });
+    expect(hasEdge(backendGraph, 'base_video', 'video', 'video_output', 'video')).toBe(true);
+    expect(backendGraph.nodes.video_output).toMatchObject({
+      type: 'spandrel_video_upscale',
+      scale: 1.5,
+      is_intermediate: false,
+    });
+    expect(hasEdge(backendGraph, 'core_metadata', 'metadata', 'video_output', 'metadata')).toBe(true);
+  });
+
   it('generates at half the canvas and refines the upscaled latent', () => {
     const model = ltx2Model('ltx2_dev');
     const { backendGraph } = compileVideoGraph(

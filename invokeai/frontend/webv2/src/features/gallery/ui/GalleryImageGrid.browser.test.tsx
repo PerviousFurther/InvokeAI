@@ -363,6 +363,7 @@ const actionMocks = {
 const imageActionMocks = {
   deleteItems: vi.fn(),
   deleteImages: vi.fn(),
+  copyImage: vi.fn(),
   downloadItem: vi.fn(),
   downloadItems: vi.fn(),
   moveImagesToBoard: vi.fn(),

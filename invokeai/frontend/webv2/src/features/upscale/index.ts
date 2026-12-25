@@ -20,6 +20,7 @@ export type {
   CompiledUpscaleGraph,
   SpandrelModelConfig,
   TileControlNetModelConfig,
+  UpscaleVideoInput,
   UpscaleWidgetValues,
 } from './core/types';
 export { UPSCALE_SECTION_IDS, UpscaleUiProvider, type UpscaleUiAdapter } from './ui/UpscaleUiContext';

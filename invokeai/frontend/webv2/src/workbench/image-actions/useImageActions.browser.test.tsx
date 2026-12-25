@@ -5,9 +5,11 @@ import type * as GalleryQueriesModule from '@features/gallery/queries';
 import type * as QueueUtilityModule from '@features/queue/utility';
 import type { InvocationTemplatesSnapshot } from '@features/workflow/contracts';
 import type * as WorkflowReact from '@features/workflow/react';
+import type * as ClipboardModule from '@platform/browser/clipboard';
 import type { CreateCanvasFromImagesResult } from '@workbench/canvas-operations/api';
 import type * as SettingsStoreModule from '@workbench/settings/store';
 
+import { galleryImageUrls } from '@features/gallery/utility';
 import { seedArchitectureCapabilities } from '@features/models/core/architectureCapabilities.testing';
 import { parseOpenApiToTemplates } from '@features/workflow/react';
 import { accountLifecycle } from '@platform/state/accountLifecycle';
@@ -28,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   createCanvasFromImages: vi.fn((..._args: unknown[]): Promise<CreateCanvasFromImagesResult> =>
     Promise.resolve({ projectId: null, status: 'empty' })
   ),
+  copyImage: vi.fn(),
   createProject: vi.fn(),
   deleteImages: vi.fn(),
   downloadArchive: vi.fn(),
@@ -196,6 +199,11 @@ vi.mock('@workbench/useOpenWorkbenchWidget', () => ({
 vi.mock('@workbench/settings/store', async (importOriginal) => ({
   ...(await importOriginal<typeof SettingsStoreModule>()),
   useWorkbenchPreferenceSelector: (selector: (value: typeof preferences) => boolean) => selector(preferences),
+}));
+
+vi.mock('@platform/browser/clipboard', async (importOriginal) => ({
+  ...(await importOriginal<typeof ClipboardModule>()),
+  copyImage: mocks.copyImage,
 }));
 
 vi.mock('@platform/browser/downloadBlob', () => ({
@@ -470,20 +478,70 @@ afterEach(async () => {
   root = null;
 });
 
-describe('canvas destinations', () => {
-  const galleryImage = (imageName: string): GalleryImage => ({
-    boardId: 'none',
-    height: 512,
-    imageCategory: 'general',
-    imageName,
-    imageUrl: `/${imageName}`,
-    queuedAt: '2026-06-15T00:00:00Z',
-    sourceQueueItemId: 'queue-item',
-    starred: false,
-    thumbnailUrl: `/thumb-${imageName}`,
-    width: 512,
-  });
+const galleryImage = (imageName: string): GalleryImage => ({
+  boardId: 'none',
+  height: 512,
+  imageCategory: 'general',
+  imageName,
+  imageUrl: `/${imageName}`,
+  queuedAt: '2026-06-15T00:00:00Z',
+  sourceQueueItemId: 'queue-item',
+  starred: false,
+  thumbnailUrl: `/thumb-${imageName}`,
+  width: 512,
+});
 
+it('copies and downloads the same original PNG without re-encoding or fetching it twice', async () => {
+  const image = { ...galleryImage('copy.png'), imageUrl: galleryImageUrls.full('copy.png') };
+  const request = vi
+    .spyOn(window, 'fetch')
+    .mockImplementation(() => Promise.resolve(new Response('png bytes', { headers: { 'Content-Type': 'image/png' } })));
+  onTestFinished(() => {
+    request.mockRestore();
+  });
+  await act(() => actionsRef.current!.downloadImage(image));
+  await act(() => actionsRef.current!.copyImage(image));
+  expect(request).toHaveBeenCalledTimes(1);
+  const original = mocks.downloadBlob.mock.calls[0]?.[0];
+  expect(original).toBeInstanceOf(Blob);
+  expect(mocks.copyImage.mock.calls[0]?.[0]).toBe(original);
+});
+
+it('keeps the most recent copy across surfaces when a slow original arrives after a cache hit', async () => {
+  const previewRef = createRef<ImageActions>();
+  await act(() => {
+    root?.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe ref={actionsRef} />
+        <Probe ref={previewRef} />
+      </QueryClientProvider>
+    );
+  });
+  const slow = { ...galleryImage('slow.png'), imageUrl: galleryImageUrls.full('slow.png') };
+  const warm = { ...galleryImage('warm.png'), imageUrl: galleryImageUrls.full('warm.png') };
+  const png = (text: string) => new Response(text, { headers: { 'Content-Type': 'image/png' } });
+  let finish!: (response: Response) => void;
+  const delayed = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const request = vi.spyOn(window, 'fetch').mockResolvedValueOnce(png('warm')).mockReturnValueOnce(delayed);
+  onTestFinished(() => {
+    request.mockRestore();
+  });
+  await act(async () => {
+    await previewRef.current!.downloadImage(warm);
+    const pending = actionsRef.current!.copyImage(slow);
+    await previewRef.current!.copyImage(warm);
+    finish(png('slow'));
+    await pending;
+  });
+  expect(mocks.copyImage).toHaveBeenCalledTimes(1);
+  expect(mocks.copyImage.mock.calls[0]?.[0]).toBe(mocks.downloadBlob.mock.calls[0]?.[0]);
+  expect(mocks.notificationsAdd).toHaveBeenCalledTimes(1);
+  expect(mocks.reportError).not.toHaveBeenCalled();
+});
+
+describe('canvas destinations', () => {
   it('reports the new canvas and opens it in the center once the images land', async () => {
     mocks.createCanvasFromImages.mockResolvedValueOnce({
       failedImageNames: [],
@@ -1304,7 +1362,7 @@ describe('mixed item mutation outcomes', () => {
     expect(mocks.patchGalleryItemCaches).toHaveBeenNthCalledWith(
       2,
       expect.anything(),
-      { kind: 'delete', result },
+      { confirmed: true, kind: 'delete', result },
       { totals: 'listing' }
     );
     expect(mocks.galleryRemoveItems).toHaveBeenNthCalledWith(2, ['video:gone.mp4'], {

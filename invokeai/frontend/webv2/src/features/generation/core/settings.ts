@@ -8,6 +8,8 @@ import type {
   ComponentSlotModels,
   ComponentSlotSettings,
   DynamicPromptsSettings,
+  GenerateControl,
+  DetailerPass,
   GenerateLora,
   GenerateModelConfig,
   GenerateReferenceImage,
@@ -27,6 +29,11 @@ import type {
 } from './types';
 
 import { sanitizeBatchCount } from './batch';
+import {
+  areControlAdapterValuesValid,
+  CONTROL_ADAPTER_KINDS,
+  type ControlAdapterKind,
+} from './canvas/controlValidation';
 import { COMPONENT_SLOTS } from './componentSlots';
 import {
   DEFAULT_KREA2_REBALANCE_MULTIPLIER,
@@ -34,6 +41,7 @@ import {
   isValidKrea2RebalanceWeights,
   KREA2_REBALANCE_WEIGHT_COUNT,
 } from './conditioningRebalance';
+import { isDetailerBase } from './detailerSupport';
 import { MAX_DIMENSION, MIN_DIMENSION } from './dimensionLimits';
 import {
   DEFAULT_DYNAMIC_PROMPTS_SETTINGS,
@@ -243,6 +251,37 @@ export const isMainModelConfig = (value: unknown): value is MainModelConfig =>
   typeof value.name === 'string' &&
   typeof value.base === 'string' &&
   value.type === 'main';
+
+/**
+ * The shape of a detail pass's own model: an installed Diffusers pipeline of a detailer base, which brings its own
+ * weights. SD variants other than normal and inpaint need conditioning a crop does not have. Whether the pick also runs
+ * at its defaults, without component picks, is `isRunnableDetailerModel`'s question.
+ */
+export const isDetailerExternalModel = (value: unknown): value is MainModelConfig =>
+  isMainModelConfig(value) &&
+  Boolean(value.key) &&
+  isDetailerBase(value.base) &&
+  value.format === 'diffusers' &&
+  !value.is_missing &&
+  !value.components_only &&
+  ((value.base !== 'sd-1' && value.base !== 'sdxl') ||
+    value.variant === undefined ||
+    value.variant === null ||
+    value.variant === 'normal' ||
+    value.variant === 'inpaint');
+
+/** Passes travel in gallery metadata and user presets. Never embed a catalog path or model defaults. */
+export const toDetailerExternalModel = (model: MainModelConfig): MainModelConfig => ({
+  base: model.base,
+  key: model.key,
+  name: model.name,
+  type: 'main',
+  ...(typeof model.hash === 'string' && { hash: model.hash }),
+  ...(typeof model.format === 'string' && { format: model.format }),
+  ...(typeof model.variant === 'string' && { variant: model.variant }),
+  ...(model.is_missing && { is_missing: true }),
+  ...(model.components_only === true && { components_only: true }),
+});
 
 export const isExternalImageGeneratorModelConfig = (value: unknown): value is GenerateModelConfig =>
   isRecord(value) &&
@@ -770,6 +809,13 @@ export const cloneGenerateWidgetValues = (
 ): GenerateWidgetValues & Record<string, unknown> => ({
   ...values,
   ...cloneComponentSlots(values),
+  ...(values.controls && { controls: structuredClone(values.controls) }),
+  ...(values.adetailer && {
+    adetailer: values.adetailer.map((pass) => ({
+      ...pass,
+      ...(pass.externalModel && { externalModel: { ...pass.externalModel } }),
+    })),
+  }),
   loras: values.loras.map((lora) => ({ ...lora, model: { ...lora.model } })),
   model: { ...values.model },
   promptTemplate: values.promptTemplate ? { ...values.promptTemplate } : null,
@@ -842,6 +888,27 @@ export const syncReferenceImagesWithModels = (
   return didSync ? synced : referenceImages;
 };
 
+export const resolveDetailerExternalModel = (
+  saved: MainModelConfig,
+  models: readonly unknown[]
+): MainModelConfig | null => {
+  let reinstalled: MainModelConfig | null = null;
+  let ambiguous = false;
+  for (const candidate of models) {
+    if (!isDetailerExternalModel(candidate)) {
+      continue;
+    }
+    if (isSameInstalledModel(candidate, saved)) {
+      return candidate;
+    }
+    if (isSameModelFile(candidate, saved)) {
+      ambiguous ||= reinstalled !== null;
+      reinstalled = candidate;
+    }
+  }
+  return ambiguous ? null : reinstalled;
+};
+
 export const syncGenerateWidgetValuesWithModels = (
   values: GenerateWidgetValues,
   models: readonly unknown[]
@@ -872,10 +939,30 @@ export const syncGenerateWidgetValuesWithModels = (
     didSyncSlot ||= synced !== stored;
   }
 
+  let changedPasses: DetailerPass[] | undefined;
+  values.adetailer?.forEach((pass, index, passes) => {
+    if (!pass.externalModel) {
+      return;
+    }
+    const candidate = modelsByKey.get(pass.externalModel.key);
+    const installed =
+      isDetailerExternalModel(candidate) && isSameInstalledModel(candidate, pass.externalModel)
+        ? candidate
+        : resolveDetailerExternalModel(pass.externalModel, models);
+    if (!installed) {
+      return;
+    }
+    const externalModel = toDetailerExternalModel(installed);
+    if (!areModelSnapshotsEqual(externalModel, pass.externalModel)) {
+      changedPasses ??= [...passes];
+      changedPasses[index] = { ...pass, externalModel };
+    }
+  });
   const refinerModel = syncModelIdentifierWithModels(values.refinerModel, modelsByKey);
   const nextValues: GenerateWidgetValues = {
     ...values,
     ...(slots as ComponentSlotSettings),
+    ...(changedPasses && { adetailer: changedPasses }),
     loras: syncGenerateLorasWithModels(values.loras, models),
     model,
     modelKey: model.key,
@@ -884,6 +971,7 @@ export const syncGenerateWidgetValuesWithModels = (
   };
 
   return !didSyncSlot &&
+    !changedPasses &&
     nextValues.model === values.model &&
     nextValues.loras === values.loras &&
     nextValues.referenceImages === values.referenceImages &&
@@ -1083,6 +1171,9 @@ export const normalizeGenerateSettings = (values: unknown): GenerateSettings | n
     promptTemplate,
     promptTemplateViewMode: promptTemplate !== null && values.promptTemplateViewMode === true,
     referenceImages: normalizeReferenceImages(values.referenceImages),
+    ...(values.controls !== undefined && { controls: normalizeGenerateControls(values.controls) }),
+    ...(values.adetailer !== undefined && { adetailer: normalizeDetailerPasses(values.adetailer) }),
+    ...(values.layerDiffusionEnabled !== undefined && { layerDiffusionEnabled: values.layerDiffusionEnabled === true }),
     scheduler: values.scheduler as string,
     seamlessXAxis: typeof values.seamlessXAxis === 'boolean' ? values.seamlessXAxis : false,
     seamlessYAxis: typeof values.seamlessYAxis === 'boolean' ? values.seamlessYAxis : false,
@@ -1227,3 +1318,81 @@ export const isGenerateSettings = (values: unknown): values is GenerateSettings 
 
 export const isGenerateWidgetValues = (values: unknown): values is GenerateWidgetValues =>
   isGenerateSettings(values) && isGenerateModelConfig((values as unknown as Record<string, unknown>).model);
+
+export const normalizeDetailerPasses = (value: unknown): DetailerPass[] =>
+  Array.isArray(value)
+    ? value.slice(0, 3).flatMap((pass: unknown): DetailerPass[] => {
+        if (
+          !isRecord(pass) ||
+          (pass.detector !== 'face' && pass.detector !== 'hand' && pass.detector !== 'grounding_dino')
+        ) {
+          return [];
+        }
+        // An unreadable external pick must never become an enabled native pass.
+        if (pass.externalModel !== undefined && !isMainModelConfig(pass.externalModel)) {
+          return [];
+        }
+        return [
+          {
+            ...(pass.externalModel && { externalModel: toDetailerExternalModel(pass.externalModel) }),
+            detector: pass.detector,
+            target: typeof pass.target === 'string' ? pass.target.slice(0, 256) : 'face',
+            detailPrompt: typeof pass.detailPrompt === 'string' ? pass.detailPrompt.slice(0, 4096) : '',
+            resolution: pass.resolution === 512 || pass.resolution === 1024 ? pass.resolution : 768,
+            confidence: getClampedNumber(pass, 'confidence', 0.01, 1, 0.3),
+            strength: getClampedNumber(pass, 'strength', 0.01, 1, 0.4),
+            maxDetections: Math.round(getClampedNumber(pass, 'maxDetections', 1, 4, 2)),
+            padding: Math.round(getClampedNumber(pass, 'padding', 0, 256, 32)),
+            isEnabled: pass.isEnabled === true,
+          },
+        ];
+      })
+    : [];
+
+export const CONTROL_PRIORITY_MODES = ['more_prompt', 'balanced', 'more_control', 'unbalanced'] as const;
+
+export const normalizeGenerateControls = (value: unknown): GenerateControl[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const ids = new Set<string>();
+  return value.slice(0, 12).flatMap((item: unknown): GenerateControl[] => {
+    if (
+      !isRecord(item) ||
+      !isModelIdentifierConfig(item.model) ||
+      typeof item.id !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(item.id) ||
+      ids.has(item.id) ||
+      typeof item.imageName !== 'string' ||
+      !item.imageName ||
+      !CONTROL_ADAPTER_KINDS.includes(item.kind as ControlAdapterKind)
+    ) {
+      return [];
+    }
+    const kind = item.kind as ControlAdapterKind;
+    if (typeof item.weight !== 'number' || !areControlAdapterValuesValid(kind, item.weight, item.beginEndStepPct)) {
+      return [];
+    }
+    ids.add(item.id);
+    const { base, key, name, type, hash } = item.model;
+    return [
+      {
+        id: item.id,
+        kind,
+        imageName: item.imageName,
+        weight: item.weight,
+        beginEndStepPct: item.beginEndStepPct,
+        controlMode: CONTROL_PRIORITY_MODES.find((mode) => mode === item.controlMode) ?? null,
+        model: { base, key, name, type, ...(typeof hash === 'string' && { hash }) },
+        isEnabled: item.isEnabled === true,
+        ...(isRecord(item.original) &&
+          typeof item.original.imageName === 'string' &&
+          item.original.imageName && { original: { imageName: item.original.imageName } }),
+        ...(typeof item.modelCondInChannels === 'number' && { modelCondInChannels: item.modelCondInChannels }),
+        ...((item.modelControlArchitecture === 'instantx_union' || item.modelControlArchitecture === 'fun_union') && {
+          modelControlArchitecture: item.modelControlArchitecture,
+        }),
+      },
+    ];
+  });
+};

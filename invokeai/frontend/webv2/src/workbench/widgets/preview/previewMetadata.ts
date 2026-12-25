@@ -1,8 +1,12 @@
 import type { TFunction } from 'i18next';
 
-import { normalizeReferenceImageName } from '@features/generation/settings';
+import {
+  normalizeDetailerPasses,
+  normalizeGenerateControls,
+  normalizeReferenceImageName,
+} from '@features/generation/settings';
 import { readRecordedModelRef } from '@workbench/image-actions';
-import { getLegacyCanvasReferenceEntries } from '@workbench/image-actions/imageRecall';
+import { getLegacyCanvasReferenceEntries, readGenerationList } from '@workbench/image-actions/imageRecall';
 
 /** Tolerant parse of untyped metadata into rows; malformed fields are skipped, the raw record stays. */
 
@@ -179,6 +183,9 @@ export const parsePreviewMetadata = (
     'ltx2_scheduler',
     'ltx2_distilled',
     'ltx2_audio_enabled',
+    'ltx2_temporal_upsample',
+    'ltx2_two_stage',
+    'layer_diffusion_enabled',
   ];
   const automaticFields = new Set([
     'z_image_shift',
@@ -249,6 +256,7 @@ export const parsePreviewMetadata = (
     'qwen3_vl_vision_tower',
     'pid_decoder',
     'flux3_prompt_upsampler',
+    'video_upscale_model',
   ];
   for (const key of componentFields) {
     push(key, metadataLabel(key), metadata[key] === null ? t('common.auto') : modelName(metadata[key]));
@@ -259,6 +267,38 @@ export const parsePreviewMetadata = (
       metadataLabel('ideogram4_color_palette'),
       metadata.ideogram4_color_palette.filter((term) => typeof term === 'string').join(', ')
     );
+  }
+  const scale = getFiniteNumber(metadata, 'video_upscale_scale');
+  if (scale !== null && scale > 0) {
+    push('video_upscale_scale', metadataLabel('video_upscale_scale'), `${scale}×`);
+  }
+  const controls = normalizeGenerateControls(readGenerationList(metadata, 'generate_controls'));
+  if (controls.length) {
+    const lines = controls.map(({ model, imageName, weight, beginEndStepPct: [begin, end] }) =>
+      [
+        model.name,
+        imageName,
+        t('widgets.preview.metadataWeight', { weight }),
+        t('widgets.preview.metadataSchedule', { begin, end }),
+      ].join(' · ')
+    );
+    push('generate_controls', metadataLabel('generate_controls'), lines.join('\n'), true);
+  }
+  const passes = normalizeDetailerPasses(readGenerationList(metadata, 'adetailer'));
+  if (passes.length) {
+    const lines = passes.map(({ detector, target, resolution, strength, detailPrompt, externalModel }) => {
+      const subject =
+        detector === 'grounding_dino'
+          ? `Grounding DINO + SAM 2 · ${target}`
+          : t(detector === 'face' ? 'widgets.generate.detectFace' : 'widgets.generate.detectHand');
+      const model =
+        externalModel?.name ??
+        (getString(metadata, 'generation_mode')?.startsWith('moss_image_') ? 'MOSS-Image' : null);
+      return [subject, model, `${resolution} px`, `${t('widgets.generate.detailStrength')} ${strength}`, detailPrompt]
+        .filter(Boolean)
+        .join(' · ');
+    });
+    push('adetailer', metadataLabel('adetailer'), lines.join('\n'), true);
   }
   const legacyReferences = getLegacyCanvasReferenceEntries(metadata);
   const showLegacyReferences = !Array.isArray(metadata.ref_images) && Boolean(legacyReferences?.length);

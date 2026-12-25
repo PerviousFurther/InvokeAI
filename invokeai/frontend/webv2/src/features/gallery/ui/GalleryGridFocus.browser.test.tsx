@@ -244,6 +244,7 @@ const applyDeletion = async (refs: GalleryItemRef[]) => {
 const confirmationRef = createRef<RequestDeletionConfirmation>();
 const openedInPreview: string[] = [];
 const itemActions = {
+  copyImage: vi.fn(),
   openItemInPreview: (item: GalleryItem) => {
     select(item);
     openedInPreview.push(item.name);
@@ -477,6 +478,32 @@ afterEach(async () => {
 });
 
 describe('Gallery grid keyboard focus', () => {
+  it('copies just the current single image without opening Preview and leaves native text copy available', async () => {
+    await renderGrid(createItems(4));
+    await tabIntoGallery();
+    await press('{ArrowRight}');
+    await press('{Control>}c{/Control}');
+
+    expect(itemActions.copyImage).toHaveBeenCalledWith(expect.objectContaining({ imageName: 'image-1.png' }));
+    expect(openedInPreview).toEqual([]);
+    expect(focusedThumbnail()).toBe('image-1.png');
+
+    const selection = document.getSelection()!;
+    selection.selectAllChildren(button('After the gallery'));
+    try {
+      const copy = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: true, key: 'c' });
+      document.activeElement!.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(false);
+    } finally {
+      selection.removeAllRanges();
+    }
+
+    await press('{Shift>}{ArrowRight}{/Shift}');
+    expect(selectedKeys()).toHaveLength(2);
+    await press('{Control>}c{/Control}');
+    expect(itemActions.copyImage).toHaveBeenCalledOnce();
+  });
+
   it('moves focus with the selection as the arrows carry it past the rendered rows', async () => {
     await renderGrid(createItems(400));
     await tabIntoGallery();

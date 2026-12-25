@@ -25,10 +25,11 @@ export interface ExpandedPositivePrompts {
   positivePromptsSampleSeed: number | null;
 }
 
-/** The metadata a Model only upscale copies, with the image it was read from, so a changed input is never mislabelled. */
+/** The metadata a Model only upscale copies, with the input it was read from, so a changed input is never mislabelled. */
 export interface UpscaleSourceMetadata {
-  imageName: string;
-  /** Null when the image has none. */
+  imageName?: string;
+  videoName?: string;
+  /** Null when the source has none. */
   metadata: Record<string, unknown> | null;
 }
 

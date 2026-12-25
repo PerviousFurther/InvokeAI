@@ -62,7 +62,7 @@ class SpandrelImageToImageInvocation(BaseInvocation, WithMetadata, WithBoard):
         tile_size: int,
         spandrel_model: SpandrelImageToImageModel,
         is_canceled: Callable[[], bool],
-        step_callback: Callable[[int, int], None],
+        step_callback: Callable[[int, int], None] | None,
     ) -> Image.Image:
         # Compute the image tiles.
         if tile_size > 0:
@@ -102,10 +102,11 @@ class SpandrelImageToImageInvocation(BaseInvocation, WithMetadata, WithBoard):
         device = TorchDevice.choose_torch_device()
 
         # Run the model on each tile.
-        pbar = tqdm(list(zip(tiles, scaled_tiles, strict=True)), desc="Upscaling Tiles")
+        pbar = tqdm(list(zip(tiles, scaled_tiles, strict=True)), desc="Upscaling Tiles", disable=step_callback is None)
 
         # Update progress, starting with 0.
-        step_callback(0, pbar.total)
+        if step_callback is not None:
+            step_callback(0, pbar.total)
 
         for tile, scaled_tile in pbar:
             # Exit early if the invocation has been canceled.
@@ -151,7 +152,8 @@ class SpandrelImageToImageInvocation(BaseInvocation, WithMetadata, WithBoard):
                 :,
             ] = output_tile[top_overlap:, left_overlap:, :]
 
-            step_callback(pbar.n + 1, pbar.total)
+            if step_callback is not None:
+                step_callback(pbar.n + 1, pbar.total)
 
         # Convert the output tensor to a PIL image. `output_tensor` is already uint8, so `.numpy()`
         # is a zero-copy view; casting it to uint8 again here would copy the whole image for nothing.

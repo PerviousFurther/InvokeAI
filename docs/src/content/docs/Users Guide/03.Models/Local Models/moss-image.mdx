@@ -1,7 +1,7 @@
 ---
 title: MOSS-Image
 description: Generate and edit images with OpenMOSS's MOSS-Image Base and SFT, from the Diffusers pipelines or a single-file transformer, including JSON layout prompts, layouts from canvas regions and a prompt enhancer.
-lastUpdated: 2026-11-14
+lastUpdated: 2026-12-12
 sidebar:
   order: 8
 ---
@@ -332,6 +332,16 @@ weights instead of being merged into them.
   not load, so the LoRA alone is only a partial speed-up.
 - An older version of InvokeAI registered MOSS-Image LoRAs as Z-Image LoRAs or as unknown models. Select one in the
   Model Manager and use **Re-identify model**.
+
+## Refining details with ADetailer
+
+With MOSS-Image selected, open **ADetailer** in the Generate panel and choose **Add detail pass**. The settings apply to both Generate and Canvas. Each pass finds regions in the image, refines the crops and blends them back. If nothing matches, the pass leaves the image unchanged.
+
+- For faces or hands, choose the corresponding YOLO detector. For other details, choose **Grounding DINO + SAM 2** and enter a short target such as `eyes`, `embroidered jacket` or `street sign`. This finds visible objects. It does not read or verify lettering. For specific wording, use a [Text region](#layout-with-canvas-regions).
+- Use **Detail prompt** to describe the desired result for the crop. A blank prompt uses the main prompt or the caption from a JSON layout. Lower **Denoising strength** to keep more of the original.
+- New passes use MOSS-Image at **1024 px**. To use a different model for one pass, select a complete installed **SD 1** or **SDXL** Diffusers pipeline in that pass's model picker. The main image still uses MOSS-Image. Choose **Use MOSS-Image** to switch back, even if you removed the other model.
+
+The first run downloads the selected detectors. You can add up to three passes and process up to four regions per pass.
 
 ## Upscaling
 

@@ -9,10 +9,9 @@ import type { GenerationModelCatalogItem as ModelConfig } from '@features/genera
 import { areJsonValuesStructurallyEqual } from '@platform/core/json';
 
 import type { ComponentPolicyContext, ComponentSlotPolicy } from './baseGenerationPolicies';
-import type { ControlLayerGraphInput } from './canvas/addControlLayers';
 import type { CanvasCompositingSettings, CanvasScalingSettings } from './canvas/types';
 import type { BackendGraphContract, GenerationProjectSettings, ResultDestination } from './contracts';
-import type { ComponentModelConfig, GenerateModelConfig, GenerateWidgetValues } from './types';
+import type { ControlLayerGraphInput, ComponentModelConfig, GenerateModelConfig, GenerateWidgetValues } from './types';
 
 import {
   addReferenceImages,

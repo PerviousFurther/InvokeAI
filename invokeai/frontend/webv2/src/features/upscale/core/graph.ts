@@ -22,7 +22,7 @@ import {
 import { getDenoisingStartClipping } from '@features/generation/settings';
 
 import type { UpscaleTileControlNet } from './settings';
-import type { CompiledUpscaleGraph, SpandrelModelConfig, UpscaleWidgetValues } from './types';
+import type { CompiledUpscaleGraph, SpandrelModelConfig, UpscaleVideoInput, UpscaleWidgetValues } from './types';
 
 import {
   activeUpscaleComponents,
@@ -271,14 +271,16 @@ const addTileControl = (
   addEdge(graph, collector, 'collection', denoise, 'control');
 };
 
-export interface ModelOnlyUpscaleRequest {
-  image: ImageWithDims;
+export type ModelOnlyUpscaleRequest = (
+  | { image: ImageWithDims; video?: never }
+  | { video: UpscaleVideoInput; image?: never }
+) & {
   upscaleModel: SpandrelModelConfig;
   /** `'native'` runs the model once at its own scale. */
   scale: number | 'native';
   destination: ResultDestination;
   sourceMetadata: Record<string, unknown> | null;
-}
+};
 
 /**
  * The upscaler alone. Source metadata sits on the output node as a literal: a `core_metadata` node would
@@ -287,6 +289,7 @@ export interface ModelOnlyUpscaleRequest {
 export const compileModelOnlyUpscaleGraph = ({
   destination,
   image,
+  video,
   scale,
   sourceMetadata,
   upscaleModel,
@@ -298,38 +301,53 @@ export const compileModelOnlyUpscaleGraph = ({
   addNode(graph, { id: 'seed', type: 'integer' });
 
   const upscaleScale = scale === 'native' ? getSpandrelNativeScale(upscaleModel) : scale;
-  // A source that was itself upscaled names its own upscale; none of those keys may survive into this one. Nor does
-  // `rand_device`, the mark of a record whose writer named every loader selection: the copy embeds no workflow, so
-  // it cannot tell a workflow run (whose loader took picks the record never names) from the plain graph run that
-  // mark vouches for, and recall would clear picks the source used.
-  const {
-    rand_device: _randDevice,
-    upscale_initial_image: _initialImage,
-    upscale_model: _model,
-    upscale_scale: _scale,
-    ...copiedMetadata
-  } = sourceMetadata ?? {};
-  const metadata = {
-    ...copiedMetadata,
-    upscale_initial_image: { height: image.height, image_name: image.image_name, width: image.width },
-    upscale_model: toModelIdentifier(upscaleModel),
-    ...(upscaleScale === null ? {} : { upscale_scale: upscaleScale }),
-  };
+  if (video) {
+    if (destination !== 'gallery' || !upscaleScale || upscaleScale < 1.5 || upscaleScale > 4) {
+      throw new Error('Video upscaling requires a Gallery destination and a scale between 1.5× and 4×.');
+    }
+    addNode(graph, {
+      id: 'upscale_output',
+      video: { video_name: video.video_name },
+      type: 'spandrel_video_upscale',
+      spandrel_model: toModelIdentifier(upscaleModel),
+      scale: upscaleScale,
+      is_intermediate: false,
+      metadata: sourceMetadata ?? {},
+      use_cache: false,
+    });
+  } else {
+    // A source that was itself upscaled names its own upscale; none of those keys may survive into this one. Nor does
+    // `rand_device`, the mark of a record whose writer named every loader selection: the copy embeds no workflow, so
+    // it cannot tell a workflow run (whose loader took picks the record never names) from the plain graph run that
+    // mark vouches for, and recall would clear picks the source used.
+    const {
+      rand_device: _randDevice,
+      upscale_initial_image: _initialImage,
+      upscale_model: _model,
+      upscale_scale: _scale,
+      ...copiedMetadata
+    } = sourceMetadata ?? {};
+    const metadata = {
+      ...copiedMetadata,
+      upscale_initial_image: { height: image.height, image_name: image.image_name, width: image.width },
+      upscale_model: toModelIdentifier(upscaleModel),
+      ...(upscaleScale === null ? {} : { upscale_scale: upscaleScale }),
+    };
 
-  addNode(graph, {
-    id: 'upscale_output',
-    image: { image_name: image.image_name },
-    image_to_image_model: toModelIdentifier(upscaleModel),
-    is_intermediate: destination === 'canvas',
-    metadata,
-    // Matches the Refine graph's first pass; only an upscaler of unknown native scale runs a plain pass.
-    ...(upscaleScale === null
-      ? { type: 'spandrel_image_to_image' }
-      : { fit_to_multiple_of_8: true, scale: upscaleScale, type: 'spandrel_image_to_image_autoscale' }),
-    // A cached output would hand back the earlier result's image instead of a new one.
-    use_cache: false,
-  });
-
+    addNode(graph, {
+      id: 'upscale_output',
+      image: { image_name: image.image_name },
+      image_to_image_model: toModelIdentifier(upscaleModel),
+      is_intermediate: destination === 'canvas',
+      metadata,
+      // Matches the Refine graph's first pass; only an upscaler of unknown native scale runs a plain pass.
+      ...(upscaleScale === null
+        ? { type: 'spandrel_image_to_image' }
+        : { fit_to_multiple_of_8: true, scale: upscaleScale, type: 'spandrel_image_to_image_autoscale' }),
+      // A cached output would hand back the earlier result's image instead of a new one.
+      use_cache: false,
+    });
+  }
   return {
     backendGraph: graph,
     graph: toGraphContract(graph, `${upscaleModel.name} upscale`),
@@ -355,13 +373,13 @@ export const compileUpscaleGraph = (
   }
 
   if (settings.mode === 'model-only') {
-    if (!settings.inputImage || !settings.upscaleModel) {
+    if ((!settings.inputImage && !settings.inputVideo) || !settings.upscaleModel) {
       throw new Error('Upscale settings are incomplete.');
     }
 
     return compileModelOnlyUpscaleGraph({
       destination,
-      image: settings.inputImage,
+      ...(settings.inputVideo ? { video: settings.inputVideo } : { image: settings.inputImage! }),
       scale: settings.scale,
       sourceMetadata,
       upscaleModel: settings.upscaleModel,

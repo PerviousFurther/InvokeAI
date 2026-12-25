@@ -28,6 +28,7 @@ const TRACKED_GALLERY_REMOVAL_FIELDS: ReadonlyArray<{ key: string; widgetId: Wid
   { key: 'selectedImageName', widgetId: 'gallery' },
   { key: 'selectedImageNames', widgetId: 'gallery' },
   { key: 'inputImage', widgetId: 'upscale' },
+  { key: 'inputVideo', widgetId: 'upscale' },
   { key: 'firstFrameImage', widgetId: 'video' },
   { key: 'lastFrameImage', widgetId: 'video' },
   { key: 'references', widgetId: 'video' },
@@ -39,6 +40,8 @@ const TRACKED_GALLERY_REMOVAL_FIELDS: ReadonlyArray<{ key: string; widgetId: Wid
  * recreate an invalid pair.
  */
 const EXCLUSIVE_RIVAL_FIELDS: ReadonlyArray<{ key: string; rivalKey: string; widgetId: WidgetTypeId }> = [
+  { key: 'inputImage', rivalKey: 'inputVideo', widgetId: 'upscale' },
+  { key: 'inputVideo', rivalKey: 'inputImage', widgetId: 'upscale' },
   { key: 'firstFrameImage', rivalKey: 'sourceVideo', widgetId: 'video' },
   { key: 'firstFrameImage', rivalKey: 'references', widgetId: 'video' },
   { key: 'lastFrameImage', rivalKey: 'references', widgetId: 'video' },

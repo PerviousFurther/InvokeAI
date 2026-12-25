@@ -419,7 +419,7 @@ describe('getResultImages', () => {
         is_intermediate: false,
       };
     });
-    const { getResultImages, getResultVideoNames } = await import('./submissionApi');
+    const { getResultImages, getResultVideoNames } = (await import('./submissionApi')).createResultReader();
     const result =
       kind === 'image'
         ? await getResultImages(1, 'source-1', '2026-09-04T00:00:00Z')
@@ -455,11 +455,41 @@ describe('getResultImages', () => {
       });
     });
 
-    const { getResultImages } = await import('./submissionApi');
+    const { getResultImages } = (await import('./submissionApi')).createResultReader();
 
     const images = await getResultImages(1, 'source-1', '2026-06-15T00:00:00.000Z');
 
     expect(images.map((image) => image.imageName)).toEqual(['external-a.png', 'external-b.png']);
+  });
+
+  it('shares the terminal response and hydrated image across partial, video and final readers', async () => {
+    mocks.apiFetchJson
+      .mockResolvedValueOnce({
+        session: {
+          results: {
+            saved: { image: { image_name: 'result.png' }, type: 'image_output' },
+            ignored: { video: { video_name: 'other.mp4' }, type: 'video_output' },
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        image_name: 'result.png',
+        image_url: '/full',
+        thumbnail_url: '/thumb',
+        height: 512,
+        width: 512,
+      });
+    const reader = (await import('./submissionApi')).createResultReader();
+    const options = { resultNodeIds: ['saved'] };
+    const read = () => reader.getResultImages(1, 'local', '2026-09-04T00:00:00Z', options);
+    const [partial, final] = await Promise.all([read(), read()]);
+    expect(partial.map((image) => image.imageName)).toEqual(['result.png']);
+    expect(final).toEqual(partial);
+    expect(await reader.getResultVideoNames(1, options)).toEqual([]);
+    expect(mocks.apiFetchJson.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/queue/default/i/1',
+      '/api/v1/images/i/result.png',
+    ]);
   });
 
   it('does not issue image requests from queue data resolved after an account switch', async () => {
@@ -471,7 +501,7 @@ describe('getResultImages', () => {
           resolveItem = resolve;
         })
     );
-    const { getResultImages } = await import('./submissionApi');
+    const { getResultImages } = (await import('./submissionApi')).createResultReader();
 
     const oldResult = getResultImages(1, 'source-a', '2026-06-15T00:00:00.000Z');
     const signal = (mocks.apiFetchJson.mock.calls[0]?.[1] as RequestInit | undefined)?.signal;
@@ -513,7 +543,7 @@ describe('getResultVideoNames', () => {
       status: 'completed',
     });
 
-    const { getResultVideoNames } = await import('./submissionApi');
+    const { getResultVideoNames } = (await import('./submissionApi')).createResultReader();
 
     await expect(getResultVideoNames(1)).resolves.toEqual(['clip-1.mp4']);
     // Names only — no per-video DTO hydration requests.

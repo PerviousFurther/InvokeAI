@@ -7,6 +7,7 @@ import type {
   QueueItemProgressTarget,
   QueueResultImage,
   QueueResultImageOptions,
+  QueueResultReader,
   QueueRunOrigin,
   TerminalQueueItemStatus,
 } from '@features/queue/core/types';
@@ -87,19 +88,20 @@ export type QueueCoordinatorBackendPort = Pick<
   | 'enqueueWorkflow'
   | 'getItem'
   | 'getEnqueueReceipt'
-  | 'getResultImages'
   | 'listItems'
   | 'on'
   | 'onConnectionChange'
   | 'readActiveItemIds'
   | 'readProgressPreviews'
->;
+> &
+  Pick<QueueResultReader, 'getResultImages'>;
 
 export interface QueueCoordinatorCallbacks {
   /** The runtime owns the run lifetime, including final result delivery. */
   isRunOpen?(localQueueItemId: string): boolean;
   /** Fired when one backend item in a local batch completes, before the whole local batch necessarily settles. */
   onBackendItemComplete?(localQueueItemId: string, backendItemId: number): void | Promise<void>;
+  onImageOutput?(localQueueItemId: string, event: InvocationCompleteEvent): void;
   onBackendItemCancelled?(localQueueItemId: string, backendItemId: number): void;
   /** Once per slot, on its own first progress frame; live surfaces wait for it before leaving the previous result. */
   onFirstProgressFrame?(target: QueueItemProgressTarget): void;
@@ -525,14 +527,19 @@ export const createQueueCoordinator = (
         nodeExecution.started(routedEvent);
         return;
       }
-      case 'completed':
+      case 'completed': {
         // Only the root invocation may settle the visible Call Saved Workflow node or replace its output.
         waits.get(backendItemId)?.frameGates.delete(nodeEvent.event.item_id);
         if (backendItemId !== nodeEvent.event.item_id) {
           return;
         }
+        const wait = waits.get(backendItemId);
+        if (wait && nodeEvent.event.result?.type === 'image_output') {
+          callbacks.onImageOutput?.(wait.localQueueItemId, nodeEvent.event);
+        }
         nodeExecution.completed(routeNodeEvent(nodeEvent.event, backendItemId, invocationSourceId));
         return;
+      }
       case 'failed':
         waits.get(backendItemId)?.frameGates.delete(nodeEvent.event.item_id);
         if (backendItemId !== nodeEvent.event.item_id) {

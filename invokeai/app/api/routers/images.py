@@ -1,6 +1,8 @@
 import asyncio
 import io
 import json
+import os
+import stat
 import traceback
 from datetime import date, datetime
 from typing import Annotated, ClassVar, Optional
@@ -10,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.routing import APIRouter
 from PIL import Image
 from pydantic import BaseModel, Field, StringConstraints, model_validator
+from starlette.staticfiles import NotModifiedResponse
 
 from invokeai.app.api.auth_dependencies import CurrentMediaUserOrDefault, CurrentUserOrDefault
 from invokeai.app.api.dependencies import ApiDependencies
@@ -67,12 +70,6 @@ IMAGE_MAX_AGE = 31536000
 # Names are UUID-derived filenames; the bound only exists to keep a hostile body from
 # turning into megabytes of SQL parameters.
 ImageName = Annotated[str, StringConstraints(max_length=255)]
-
-
-def _get_image_cache_control() -> str:
-    if ApiDependencies.invoker.services.configuration.multiuser:
-        return "private, no-store"
-    return f"public, max-age={IMAGE_MAX_AGE}, immutable"
 
 
 class ResizeToDimensions(BaseModel):
@@ -424,6 +421,36 @@ def get_image_workflow(
         raise HTTPException(status_code=404)
 
 
+def _image_response(request: Request, image_name: str, *, thumbnail: bool) -> Response:
+    images = ApiDependencies.invoker.services.images
+    try:
+        path = images.get_path(image_name, thumbnail=True) if thumbnail else images.get_path(image_name)
+        info = os.stat(path)
+        if not stat.S_ISREG(info.st_mode):
+            raise HTTPException(status_code=404)
+    except (OSError, ValueError, ImageRecordNotFoundException, ImageFileNotFoundException):
+        raise HTTPException(status_code=404)
+
+    response = FileResponse(
+        path,
+        stat_result=info,
+        media_type="image/webp" if thumbnail else "image/png",
+        filename=None if thumbnail else image_name,
+        content_disposition_type="inline",
+    )
+    if ApiDependencies.invoker.services.configuration.multiuser:
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    response.headers["Cache-Control"] = f"public, max-age={IMAGE_MAX_AGE}, immutable"
+    if validators := request.headers.get("if-none-match"):
+        if validators.strip() == "*" or response.headers["etag"] in (
+            tag.strip().removeprefix("W/") for tag in validators.split(",")
+        ):
+            return NotModifiedResponse(response.headers)
+    return response
+
+
 @images_router.get(
     "/i/{image_name}/full",
     operation_id="get_image_full",
@@ -449,6 +476,7 @@ def get_image_workflow(
     },
 )
 def get_image_full(
+    request: Request,
     current_user: CurrentMediaUserOrDefault,
     image_name: str = Path(description="The name of full-resolution image file to get"),
 ) -> Response:
@@ -460,16 +488,7 @@ def get_image_full(
     _assert_image_read_access(image_name, current_user)
     assert_image_move_maintenance_inactive()
 
-    try:
-        path = ApiDependencies.invoker.services.images.get_path(image_name)
-        with open(path, "rb") as f:
-            content = f.read()
-        response = Response(content, media_type="image/png")
-        response.headers["Cache-Control"] = _get_image_cache_control()
-        response.headers["Content-Disposition"] = f'inline; filename="{image_name}"'
-        return response
-    except Exception:
-        raise HTTPException(status_code=404)
+    return _image_response(request, image_name, thumbnail=False)
 
 
 @images_router.get(
@@ -485,6 +504,7 @@ def get_image_full(
     },
 )
 def get_image_thumbnail(
+    request: Request,
     current_user: CurrentMediaUserOrDefault,
     image_name: str = Path(description="The name of thumbnail image file to get"),
 ) -> Response:
@@ -496,15 +516,7 @@ def get_image_thumbnail(
     _assert_image_read_access(image_name, current_user)
     assert_image_move_maintenance_inactive()
 
-    try:
-        path = ApiDependencies.invoker.services.images.get_path(image_name, thumbnail=True)
-        with open(path, "rb") as f:
-            content = f.read()
-        response = Response(content, media_type="image/webp")
-        response.headers["Cache-Control"] = _get_image_cache_control()
-        return response
-    except Exception:
-        raise HTTPException(status_code=404)
+    return _image_response(request, image_name, thumbnail=True)
 
 
 @images_router.get(

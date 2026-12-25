@@ -1,9 +1,12 @@
+import type { ControlLayerGraphInput, ControlModelIdentifier } from '@features/generation/core/types';
+
 import { seedArchitectureCapabilities } from '@features/models/core/architectureCapabilities.testing';
 import { describe, expect, it } from 'vitest';
 
-import type { AddControlLayersOptions, ControlLayerGraphInput, ControlModelIdentifier } from './addControlLayers';
+import type { AddControlLayersOptions } from './addControlLayers';
 
-import { addControlLayers, isControlKindSupportedForBase } from './addControlLayers';
+import { addControlLayers } from './addControlLayers';
+import { isControlKindSupportedForBase } from './controlValidation';
 
 interface TestGraph {
   id: string;

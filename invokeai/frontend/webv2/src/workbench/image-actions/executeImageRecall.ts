@@ -624,6 +624,9 @@ export const executeImageRecall = async ({
           })
         : null,
       skippedRefiner ? getSkippedRefinerMessage(skippedRefiner, t) : null,
+      result.skipped.some(({ subject }) => subject === 'detailer')
+        ? t('widgets.gallery.itemActions.recall.detailerKept')
+        : null,
       workflowUnreadable && hasRecallableVaeSettings(metadata, result.values.model)
         ? t('widgets.gallery.itemActions.recall.decodeSettingsHeldBack')
         : null,

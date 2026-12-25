@@ -77,7 +77,11 @@ export const WorkbenchHotkeyRuntime = () => {
       matchedKey,
     });
 
-    if (!hotkey) {
+    // Metadata and other selectable text in Gallery and Preview retain native copy.
+    if (
+      !hotkey ||
+      ((hotkey.id === 'gallery.copyImage' || hotkey.id === 'viewer.copyImage') && document.getSelection()?.toString())
+    ) {
       return;
     }
 

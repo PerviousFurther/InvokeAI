@@ -59,7 +59,7 @@ export interface StoredAspectRatioPreset {
 }
 
 /** `values` is opaque here for the same bundle reason as {@link StoredRebalancePreset}. */
-export interface StoredGeneratePreset {
+export interface StoredParameterPreset {
   id: string;
   label: string;
   values: Record<string, unknown>;
@@ -114,7 +114,8 @@ export interface WorkbenchPreferences {
   launchpadPinnedProjectIds: string[];
   aspectRatioPresets: StoredAspectRatioPreset[];
   krea2RebalancePresets: StoredRebalancePreset[];
-  generatePresets: StoredGeneratePreset[];
+  generatePresets: StoredParameterPreset[];
+  videoPresets: StoredParameterPreset[];
   generatePresetsIncludePrompts: boolean;
   /** `${base}:${controlType}` → model key. */
   controlModelMemory: Record<string, string>;

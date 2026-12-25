@@ -15,8 +15,12 @@ class BoardImagesService(BoardImagesServiceABC):
         self,
         board_id: str,
         image_name: str,
-    ) -> None:
-        self.__invoker.services.board_image_records.add_image_to_board(board_id, image_name)
+        *,
+        only_unassigned: bool = False,
+    ) -> bool:
+        return self.__invoker.services.board_image_records.add_image_to_board(
+            board_id, image_name, only_unassigned=only_unassigned
+        )
 
     def remove_image_from_board(
         self,

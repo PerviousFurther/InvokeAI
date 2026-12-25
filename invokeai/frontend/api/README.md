@@ -11,6 +11,6 @@ make frontend-typegen
 (cd invokeai/frontend/api && pnpm test)
 ```
 
-Legacy webv1 keeps its existing `services/api/schema` import path through a type-only re-export. Webv2 maps backend wire contracts through its owning platform/features adapters. The API package does not add a frontend runtime dependency.
+Webv2 maps backend wire contracts through its owning platform/features adapters. The API package does not add a frontend runtime dependency.
 
 The generator is pinned to its TypeScript 5 peer and existing formatter versions; the active frontend remains on TypeScript 7. See `AGENTS.md` for validation and ownership rules.

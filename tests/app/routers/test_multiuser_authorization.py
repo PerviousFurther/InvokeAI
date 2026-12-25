@@ -444,6 +444,36 @@ class TestBoardImageMutationAuth:
         # would pass no matter what the route did. Assert the move was never attempted.
         mock_invoker.services.board_images.add_image_to_board.assert_not_called()
 
+    def test_queue_assignment_keeps_manual_moves_and_skips_foreign_images(
+        self, client: TestClient, mock_invoker: Invoker, user1_token: str, user2_token: str
+    ):
+        from invokeai.app.services.board_images.board_images_default import BoardImagesService
+
+        service = BoardImagesService()
+        service.start(mock_invoker)
+        mock_invoker.services.board_images = service
+        owner = mock_invoker.services.users.get_by_email("user1@test.com")
+        other = mock_invoker.services.users.get_by_email("user2@test.com")
+        assert owner and other
+        _save_image(mock_invoker, "queued.png", owner.user_id)
+        _save_image(mock_invoker, "foreign.png", other.user_id)
+        destination = _create_board(client, user1_token, "Queued")
+        manual = _create_board(client, user1_token, "Manual")
+        url = "/api/v1/board_images/batch"
+        queued = {"board_id": destination, "image_names": ["queued.png", "foreign.png"], "only_unassigned": True}
+        for _ in range(2):
+            result = client.post(url, json=queued, headers=_auth(user1_token))
+            assert result.status_code == 201
+            assert result.json()["added_images"] == ["queued.png"]
+        move = client.post(url, json={"board_id": manual, "image_names": ["queued.png"]}, headers=_auth(user1_token))
+        assert move.status_code == 201
+        retry = client.post(url, json=queued, headers=_auth(user1_token))
+        assert retry.status_code == 201
+        assert retry.json()["added_images"] == retry.json()["failed_images"] == []
+        records = mock_invoker.services.board_image_records
+        assert records.get_board_for_image("queued.png") == manual
+        assert records.get_board_for_image("foreign.png") is None
+
     def test_batch_add_keeps_partial_successes_when_one_name_is_foreign(
         self, client: TestClient, mock_invoker: Invoker, user1_token: str, user2_token: str
     ):
@@ -1079,11 +1109,47 @@ class TestImageReadAuth:
         r = client.get(f"/api/v1/images/i/owned-image/{suffix}")
 
         assert r.status_code == status.HTTP_200_OK
+        assert r.content == b"media"
         assert r.headers["cache-control"] == "private, no-store"
         if thumbnail:
             get_path.assert_called_once_with("owned-image", thumbnail=True)
         else:
             get_path.assert_called_once_with("owned-image")
+            head = client.head(r.url)
+            assert head.status_code == 200
+            assert head.headers["content-length"] == "5"
+            assert head.headers["etag"] == r.headers["etag"]
+        conditional = {"If-None-Match": r.headers["etag"]}
+        repeated = client.get(r.url, headers=conditional)
+        assert repeated.status_code == 200
+        assert repeated.content == b"media"
+        assert repeated.headers["cache-control"] == "private, no-store"
+        client.cookies.clear()
+        assert client.get(r.url, headers=conditional).status_code == 401
+        assert client.get(r.url, headers=conditional | _auth("invalid")).status_code == 401
+
+    @pytest.mark.parametrize("suffix", ["full", "thumbnail"])
+    def test_single_user_image_media_revalidates_by_etag(
+        self,
+        enable_multiuser: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        client: TestClient,
+        mock_invoker: Invoker,
+        tmp_path: Path,
+        suffix: str,
+    ):
+        mock_invoker.services.configuration.multiuser = False
+        media_path = tmp_path / "image.png"
+        media_path.write_bytes(b"media")
+        monkeypatch.setattr(mock_invoker.services.images, "get_path", MagicMock(return_value=media_path))
+
+        response = client.get(f"/api/v1/images/i/image.png/{suffix}")
+        assert response.content == b"media"
+        assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+        validated = client.get(response.url, headers={"If-None-Match": response.headers["etag"]})
+        assert validated.status_code == 304
+        assert validated.content == b""
+        assert validated.headers["cache-control"] == response.headers["cache-control"]
 
     def test_non_owner_cannot_load_private_image_media(
         self,

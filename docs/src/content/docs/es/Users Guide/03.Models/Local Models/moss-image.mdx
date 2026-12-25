@@ -1,7 +1,7 @@
 ---
 title: MOSS-Image
 description: Genera y edita imágenes con MOSS-Image Base y SFT de OpenMOSS, desde los pipelines de Diffusers o un transformer de archivo único, con prompts de diseño en JSON, diseños a partir de regiones del lienzo y un mejorador de prompts.
-lastUpdated: 2026-11-14
+lastUpdated: 2026-12-12
 sidebar:
   order: 8
 ---
@@ -331,6 +331,16 @@ pesos en lugar de fusionarse con ellos.
   carga, así que el LoRA por sí solo acelera solo en parte.
 - Una versión anterior de InvokeAI registraba los LoRA de MOSS-Image como LoRA de Z-Image o como modelos desconocidos. Selecciona uno en el
   Model Manager y usa **Re-identify model**.
+
+## Refinar detalles con ADetailer
+
+Con MOSS-Image seleccionado, abre **ADetailer** en el panel Generate y elige **Add detail pass**. Los ajustes se aplican tanto a Generate como a Canvas. Cada pasada detecta regiones, refina los recortes y los integra en la imagen. Si no encuentra coincidencias, la imagen queda intacta.
+
+- Para caras o manos, elige el detector YOLO correspondiente. Para otros detalles, elige **Grounding DINO + SAM 2** e introduce una descripción breve del objetivo, como `eyes`, `embroidered jacket` o `street sign`. El detector localiza objetos visibles. No lee ni comprueba las letras. Para indicar el texto exacto, usa una [región de texto](#layout-with-canvas-regions).
+- En **Detail prompt**, describe el resultado que buscas para el recorte. Si lo dejas vacío, se usa el prompt principal o la descripción del diseño JSON. Reduce **Denoising strength** para conservar más del original.
+- Las pasadas nuevas usan MOSS-Image a **1024 px**. Para cambiar el modelo de una sola pasada, elige en su selector un pipeline Diffusers completo de **SD 1** o **SDXL** que tengas instalado. La imagen principal sigue usando MOSS-Image. Elige **Use MOSS-Image** para volver al modelo inicial, incluso si has eliminado el otro.
+
+La primera ejecución descarga los detectores seleccionados. Puedes añadir hasta tres pasadas y procesar hasta cuatro regiones por pasada.
 
 ## Escalado
 

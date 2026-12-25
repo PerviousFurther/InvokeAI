@@ -18,6 +18,7 @@ import { rollBackUnclaimedEntries } from '@platform/state/compareAndSwapRollback
 import { hashKey } from '@tanstack/react-query';
 
 import { ALL_READABLE_BOARDS_ID, isDateBoardId } from './backend';
+import { removePreviewImages } from './imageUrls';
 import {
   fetchGalleryItemsRange,
   GALLERY_PAGE_SIZE,
@@ -31,7 +32,7 @@ import {
 } from './queries';
 
 export type GalleryItemCachePatch =
-  | { kind: 'delete'; result: GalleryItemMutationResult }
+  | { confirmed?: true; kind: 'delete'; result: GalleryItemMutationResult }
   | { boardId: string; kind: 'move'; result: GalleryItemMutationResult }
   | { kind: 'star'; result: GalleryItemMutationResult; starred: boolean };
 
@@ -285,7 +286,7 @@ export interface GalleryItemCachePatchOptions {
   totals?: 'holder' | 'listing';
 }
 
-/** Applies only backend-confirmed successes; kind-qualified keys keep same-name media apart. */
+/** Listing patches can roll back. Only confirmed deletions may revoke original image URLs. */
 export const patchGalleryItemCaches = (
   client: QueryClient,
   patch: GalleryItemCachePatch,
@@ -297,6 +298,9 @@ export const patchGalleryItemCaches = (
     return () => undefined;
   }
 
+  if (patch.kind === 'delete' && patch.confirmed) {
+    removePreviewImages(patch.result.succeeded.filter((item) => item.kind === 'image').map((item) => item.name));
+  }
   // The cluster member list is client-owned, so no refetch reconciles it: prune and roll it back with the list caches.
   const rollbackClusterMembers =
     patch.kind === 'delete' ? pruneImageClusterMembers(patch.result.succeeded.map(toGalleryItemKey)) : null;

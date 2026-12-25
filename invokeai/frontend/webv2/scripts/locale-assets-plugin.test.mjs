@@ -176,9 +176,15 @@ test('availability distinguishes translated content from declared readiness and 
     JSON.stringify({ common: { retry: 'Réessayer' }, unused: 'Ancien' })
   );
   await writeFile(resolve(projectRoot, 'public/locales/ar.json'), '{}');
+  await writeFile(resolve(projectRoot, 'public/locales/zh-CN.json'), JSON.stringify({ common: { retry: '重试' } }));
   const plugin = localeAssetsPlugin({ projectRoot });
   const { define } = await plugin.config();
   const availability = JSON.parse(JSON.parse(define['import.meta.env.LOCALE_AVAILABILITY']));
-  assert.deepEqual(availability, { en: { translated: 2, ready: true }, fr: { translated: 1 } });
+  assert.deepEqual(availability, {
+    en: { translated: 2, ready: true },
+    fr: { translated: 1 },
+    'zh-CN': { translated: 1, partial: true },
+  });
   assert.equal(plugin.transformIndexHtml('const ready=__READY_CONTENT_LANGUAGES__;'), 'const ready=["en"];');
+  assert.equal(plugin.transformIndexHtml('const partial=__PARTIAL_CONTENT_LANGUAGES__;'), 'const partial=["zh-CN"];');
 });

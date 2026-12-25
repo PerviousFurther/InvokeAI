@@ -388,3 +388,11 @@ export const runSustainedWorkload = async (page) => {
     page.off('request', onRequest);
   }
 };
+
+export const openLayoutPresets = async (page) => {
+  await page.getByRole('banner').getByRole('button', { exact: true, name: 'Open menu' }).click();
+  await page.getByRole('menuitem', { exact: true, name: 'Layout presets' }).click();
+  await page.locator('[data-layout-preset-id]').first().waitFor();
+};
+
+export const layoutPresetItem = (page, name) => page.getByRole('menuitemradio', { exact: true, name });

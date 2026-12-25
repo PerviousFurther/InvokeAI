@@ -67,6 +67,11 @@ import {
   MIN_ZIMAGE_SEED_VARIANCE_RANDOMIZE_PERCENT,
   normalizeMossImageSkipLayers,
   normalizeReferenceImages,
+  isDetailerModel,
+  normalizeDetailerPasses,
+  resolveDetailerExternalModel,
+  toDetailerExternalModel,
+  normalizeGenerateControls,
   takesReferenceImages,
   getRecallDefaultVae,
   resolveModelDefaultVae,
@@ -157,7 +162,7 @@ export type ImageRecallSkipReason =
 export interface ImageRecallSkip {
   name: string | null;
   reason: ImageRecallSkipReason;
-  subject: 'concept' | 'refiner';
+  subject: 'concept' | 'refiner' | 'detailer';
 }
 
 export interface ImageRecallResult {
@@ -194,6 +199,19 @@ const getString = (metadata: unknown, key: string): string | null => {
   const value = metadata[key];
 
   return typeof value === 'string' ? value : null;
+};
+
+export const readGenerationList = (metadata: unknown, key: 'generate_controls' | 'adetailer'): unknown[] | null => {
+  const serialized = getString(metadata, key);
+  if (!serialized || serialized.length > 131072) {
+    return null;
+  }
+  try {
+    const value: unknown = JSON.parse(serialized);
+    return Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
 };
 
 const getNullableString = (metadata: unknown, key: string): string | null | undefined => {
@@ -807,8 +825,9 @@ const getMetadataModelTuning = (
   };
 };
 
-const hasModelTuning = (metadata: unknown, model: GenerateModelConfig | undefined): boolean =>
-  Object.keys(getMetadataModelTuning(metadata, model)).length > 0;
+const hasModelTuning = (metadata: unknown, model: GenerateModelConfig): boolean =>
+  Object.keys(getMetadataModelTuning(metadata, model)).length > 0 ||
+  (isDetailerModel(model) && normalizeDetailerPasses(readGenerationList(metadata, 'adetailer')).length > 0);
 
 const ANIMA_INPAINT_ADAPTER_MODES: readonly string[] = ['anima_inpaint', 'anima_outpaint'];
 
@@ -1967,6 +1986,61 @@ export const buildImageRecallSettings = ({
       fields.push('seamless');
     }
 
+    const recordedControls = readGenerationList(metadata, 'generate_controls');
+    const recordedPasses = readGenerationList(metadata, 'adetailer');
+    const layerDiffusion = getBoolean(metadata, 'layer_diffusion_enabled');
+    const mode = getString(metadata, 'generation_mode');
+    const generated = mode !== null;
+    const sourceModel = getSupportedMetadataModel(metadata, supportedModels);
+    const controls = normalizeGenerateControls(recordedControls).flatMap((control) => {
+      const installed = resolveMetadataModel(control.model, models ?? []);
+      if (!installed || installed.base !== values.model.base) {
+        skipped.push({ name: control.model.name, reason: 'unresolved', subject: 'concept' });
+        return [];
+      }
+      return [{ ...control, model: { ...control.model, key: installed.key, name: installed.name } }];
+    });
+    if (
+      controls.length ||
+      (values.controls?.length &&
+        (recordedControls?.length === 0 || (generated && !recordedControls && !hasCanvasRecall(metadata))))
+    ) {
+      values = { ...values, controls };
+      fields.push('modelTuning');
+    }
+    // MOSS passes without a pick ran on MOSS weights and its layout caption; never transplant them onto another main.
+    // A pass with its own pick carries its model, so it recalls onto any detailer base.
+    const recordedMain = getRecord(metadata, 'model');
+    const mossRecord = recordedMain?.base === 'moss-image' || mode?.startsWith('moss_image_');
+    if (
+      mossRecord &&
+      (values.model.base !== 'moss-image' ||
+        (recordedMain && (sourceModel?.key !== values.model.key || sourceModel.is_missing)))
+    ) {
+      if (recordedPasses?.length || values.adetailer?.length) {
+        skipped.push({ name: getString(recordedMain, 'name'), reason: 'modelUnavailable', subject: 'detailer' });
+      }
+    } else if (isDetailerModel(values.model)) {
+      const adetailer = normalizeDetailerPasses(recordedPasses).map((pass) => {
+        if (!pass.externalModel) {
+          return pass;
+        }
+        // Keep unavailable picks explicit. Falling back to the generation model would run different weights.
+        const installed = resolveDetailerExternalModel(pass.externalModel, models ?? supportedModels);
+        return {
+          ...pass,
+          externalModel: installed ? toDetailerExternalModel(installed) : { ...pass.externalModel, is_missing: true },
+        };
+      });
+      if (adetailer.length || (values.adetailer?.length && generated && !recordedPasses?.length)) {
+        values = { ...values, adetailer };
+        fields.push('modelTuning');
+      }
+      if (values.model.base === 'sdxl' && (layerDiffusion !== null || (values.layerDiffusionEnabled && generated))) {
+        values = { ...values, layerDiffusionEnabled: layerDiffusion === true };
+        fields.push('modelTuning');
+      }
+    }
     const hiDiffusionPatch = getHiDiffusionPatch(metadata, values.model);
 
     if (Object.keys(hiDiffusionPatch).length > 0) {
@@ -1974,12 +2048,7 @@ export const buildImageRecallSettings = ({
       fields.push('hiDiffusion');
     }
 
-    const refinerRecall = getRefinerRecall(
-      metadata,
-      values.model,
-      models,
-      getSupportedMetadataModel(metadata, supportedModels)
-    );
+    const refinerRecall = getRefinerRecall(metadata, values.model, models, sourceModel);
     const refinerPatch = refinerRecall.patch;
     const refinerChanged = (Object.keys(refinerPatch) as (keyof RefinerPatch)[]).some((key) =>
       key === 'refinerModel'

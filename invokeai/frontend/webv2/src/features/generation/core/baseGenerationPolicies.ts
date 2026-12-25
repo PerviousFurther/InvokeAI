@@ -35,6 +35,7 @@ import type {
   VaeModelConfig,
 } from './types';
 
+import { createControlValidationSequence, isControlKindSupportedForBase } from './canvas/controlValidation';
 import {
   getCompatibleDiffusersComponentSource,
   isBundledMainForBase,
@@ -77,6 +78,7 @@ import {
   getComponentSlot,
   getDefaultComponentSlot,
 } from './componentSlots';
+import { getDetailerBlocker } from './detailerSupport';
 import { MAX_DIMENSION, MIN_DIMENSION } from './dimensionLimits';
 import { DEFAULT_DYNAMIC_PROMPTS_SETTINGS } from './dynamicPrompts';
 import {
@@ -137,6 +139,8 @@ import {
   isLoraCompatibleWithModel,
   isSameInstalledModel,
   isMainModelConfig,
+  isDetailerExternalModel,
+  resolveDetailerExternalModel,
   isModelIdentifierConfig,
   isVaeModelConfig,
   isValidKrea2RebalanceWeights,
@@ -2941,12 +2945,84 @@ const referenceImageTarget = (referenceImageId: string): GenerationIssue['target
   section: 'guidance',
 });
 
+const detailerModelIssue = (index: number) =>
+  issue(
+    `detailer:model:${index}`,
+    'detailerModel',
+    'Choose an installed detail model that runs without extra components, or use the main model.',
+    { section: 'generateDetail' }
+  );
+
+/**
+ * Whether a detail pass can run on `model` at its own defaults: the pass reads none of Generate's component picks, so
+ * every component the model requires must come from its own pipeline. The picker lists only these models.
+ */
+export const isRunnableDetailerModel = (model: unknown): model is MainModelConfig => {
+  if (!isDetailerExternalModel(model)) {
+    return false;
+  }
+  const settings = getDefaultGenerateSettings(model);
+  const ctx = getComponentPolicyContext(model, settings);
+  return getComponentSectionPolicy(model, settings).slots.every((slot) => getComponentSlotIssue(slot, ctx) === null);
+};
+
+/** Enabled detail passes the model or settings cannot run: reported, never dropped from the graph. */
+const getDetailerSupportIssues = (model: GenerateModelConfig, settings: GenerateSettings): GenerationIssue[] => {
+  if (!settings.adetailer?.some(({ isEnabled }) => isEnabled)) {
+    return [];
+  }
+  const fix: GenerationIssueFix = { kind: 'turnOffDetailer' };
+  switch (getDetailerBlocker(model, settings)) {
+    case 'base':
+      // The detail section is hidden for this model, so the issue points at the model picker.
+      return [
+        issue(
+          'detailer:unsupported',
+          'detailerUnsupported',
+          `ADetailer does not support ${model.name}. Turn off the ADetailer passes or choose another model.`,
+          MODEL_TARGET,
+          { name: model.name },
+          fix
+        ),
+      ];
+    case 'layerDiffusion':
+      return [
+        issue(
+          'detailer:layerDiffusion',
+          'detailerLayerDiffusion',
+          'Turn off Layer Diffusion or the ADetailer passes. Refined crops would cut opaque patches into the transparent image.',
+          { section: 'generateDetail' },
+          undefined,
+          fix
+        ),
+      ];
+    case null:
+      return [];
+  }
+};
+
 export const getGenerationModelAvailabilityIssues = (
   model: GenerateModelConfig,
   settings: GenerateSettings,
-  models: readonly ModelConfig[]
+  models: readonly ModelConfig[] | undefined
 ): GenerationIssue[] => {
   const issues: GenerationIssue[] = [];
+
+  settings.adetailer?.forEach(({ externalModel, isEnabled }, index) => {
+    // Structural errors are already reported by the compiler's settings validation.
+    if (
+      isEnabled &&
+      isDetailerExternalModel(externalModel) &&
+      (!models || !resolveDetailerExternalModel(externalModel, models))
+    ) {
+      issues.push(detailerModelIssue(index));
+    }
+  });
+
+  // The compiler checks the shape of the selection. Only submission requires a verified external model.
+  if (!models) {
+    return issues;
+  }
 
   if (!hasModelKey(models, model.key, model.type)) {
     issues.push(
@@ -3572,6 +3648,12 @@ export type GenerationValidationMode = ExternalGenerationMode | 'outpaint' | 'ca
 const FLUX_FILL_MODE_REASON =
   'FLUX Fill only inpaints and outpaints: add an inpaint mask on the Canvas, or move the frame past the image edge.';
 
+export const hasLayerDiffusionAdapter = (settings: Pick<GenerateSettings, 'loras'>) =>
+  settings.loras.some(
+    ({ isEnabled, model, weight }) =>
+      isEnabled && weight !== 0 && model.base === 'sdxl' && model.layer_diffusion === true
+  );
+
 export const getGenerationValidationIssues = (
   model: GenerateModelConfig,
   settings: GenerateSettings,
@@ -3610,7 +3692,40 @@ export const getGenerationValidationIssues = (
     ...getDimensionValidationIssues(model, settings),
     ...getReferenceImageValidationIssues(model, settings),
     ...getPidValidationIssues(model, settings),
+    ...getDetailerSupportIssues(model, settings),
   ];
+
+  settings.adetailer?.forEach(({ externalModel, isEnabled }, index) => {
+    if (isEnabled && externalModel !== undefined && !isRunnableDetailerModel(externalModel)) {
+      issues.push(detailerModelIssue(index));
+    }
+  });
+
+  if (settings.layerDiffusionEnabled && model.base === 'sdxl') {
+    if (mode === 'inpaint' || mode === 'outpaint') {
+      issues.push(
+        createUntranslatedGenerationIssue(
+          'Turn off Layer Diffusion for Canvas inpainting and outpainting. Paste-back replaces the generated alpha channel.',
+          { section: 'generateDetail' }
+        )
+      );
+    }
+    if (!hasLayerDiffusionAdapter(settings)) {
+      issues.push(
+        createUntranslatedGenerationIssue('Enable a LayerDiffuse SDXL LoRA in Guidance or turn off Layer Diffusion.', {
+          section: 'guidance',
+          field: 'concepts',
+        })
+      );
+    }
+    if (getIsPidActive(settings.pidMode, model.base) || getActiveRefiner(settings, model)) {
+      issues.push(
+        createUntranslatedGenerationIssue('Turn off PiD and the SDXL Refiner to decode Layer Diffusion transparency.', {
+          section: 'advanced',
+        })
+      );
+    }
+  }
 
   if (
     getGenerationUiPolicy(model).hiDiffusionVisible &&
@@ -3720,6 +3835,32 @@ export const getGenerateInvocationIssues = (
   { canvasFrame, models }: { canvasFrame?: { height: number; width: number }; models?: readonly ModelConfig[] } = {}
 ): GenerationIssue[] => {
   const { model } = values;
+  const controlIssues: GenerationIssue[] = [];
+  if (!canvasFrame && values.controls?.length) {
+    const validate = createControlValidationSequence(model);
+    for (const control of values.controls) {
+      if (
+        !control.isEnabled ||
+        model.base !== control.model.base ||
+        !isControlKindSupportedForBase(model.base, control.kind)
+      ) {
+        continue;
+      }
+      const installed = models?.find((item) => item.key === control.model.key && !item.is_missing);
+      const reason = validate({
+        ...control,
+        adapterModel: models && !installed ? null : { ...control.model, cond_in_channels: control.modelCondInChannels },
+      });
+      if (reason) {
+        controlIssues.push({
+          id: `control:${control.id}:${reason}`,
+          message: `ControlNet: ${control.model.name} (${reason})`,
+          messageKey: `widgets.layers.control.validation.${reason}`,
+          target: { section: 'generateControls' },
+        });
+      }
+    }
+  }
   const providerModes =
     canvasFrame !== undefined && model.type === 'external_image_generator'
       ? (model.capabilities?.modes ?? ['txt2img'])
@@ -3739,7 +3880,8 @@ export const getGenerateInvocationIssues = (
           ? 'canvasFrame'
           : 'txt2img'
     ),
-    ...(models ? getGenerationModelAvailabilityIssues(model, values, models) : []),
+    ...controlIssues,
+    ...getGenerationModelAvailabilityIssues(model, values, models),
   ];
 };
 
@@ -3840,3 +3982,12 @@ export const getDenoisingStartClipping = (
   model.type !== 'external_image_generator' && Object.hasOwn(DENOISING_START_CLIPPING, model.base)
     ? (DENOISING_START_CLIPPING[model.base] ?? null)
     : null;
+
+/** Sigma-clipping families start at 1 - strength^0.2; FLUX Fill at 0; others at 1 - strength. */
+export const getDenoisingStartForStrength = (model: GenerateModelConfig, strength: number): number => {
+  if (isFluxFillModel(model)) {
+    return 0;
+  }
+  const usesOptimizedCurve = getDenoisingStartClipping(model)?.kind === 'sigma';
+  return 1 - strength ** (usesOptimizedCurve ? 0.2 : 1);
+};

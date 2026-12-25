@@ -130,7 +130,8 @@ export const collectMediaUsage = (project: Project, selected: readonly GalleryIt
     add('canvasSnapshot', [snapshot.document, snapshot.stagedImages], { id: snapshot.id, label: snapshot.name });
   }
 
-  add('upscale', [getProjectWidgetValues(project, 'upscale').inputImage]);
+  const upscale = getProjectWidgetValues(project, 'upscale');
+  add('upscale', [upscale.inputImage, upscale.inputVideo]);
   add('video', [getProjectWidgetValues(project, 'video')]);
 
   for (const entry of project.workflows.entries) {

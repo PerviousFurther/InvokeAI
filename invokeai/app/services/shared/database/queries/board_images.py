@@ -11,7 +11,7 @@ from invokeai.app.services.image_records.image_records_common import (
     IMAGE_CATEGORIES,
     ImageCategory,
 )
-from invokeai.app.services.shared.database.dialect import OrderedJoin, upsert
+from invokeai.app.services.shared.database.dialect import OrderedJoin, insert_ignore, upsert
 from invokeai.app.services.shared.database.queries.base import QueryModule, read, write
 from invokeai.app.services.shared.database.schema.boards import board_images
 from invokeai.app.services.shared.database.schema.images import images
@@ -42,7 +42,9 @@ _COUNTS = (
 
 
 @functools.cache
-def _add(dialect_name: str) -> Insert:
+def _add(dialect_name: str, only_unassigned: bool) -> Insert:
+    if only_unassigned:
+        return insert_ignore(dialect_name, board_images)
     return upsert(dialect_name, board_images, update=("board_id", "updated_at"))
 
 
@@ -66,11 +68,14 @@ def _names(off_board: bool, categories: Optional[tuple[str, ...]], by_intermedia
 
 class BoardImageQueries(QueryModule):
     @write
-    def add(self, conn: Connection, board_id: str, image_name: str) -> None:
-        """Puts the image on the board, taking it off the board it was on."""
+    def add(self, conn: Connection, board_id: str, image_name: str, *, only_unassigned: bool = False) -> bool:
+        """Assign an image, keeping its current board when a queue delivery races another move."""
         conn.execute(
-            _add(conn.dialect.name), {"board_id": board_id, "image_name": image_name, "updated_at": now_text()}
+            _add(conn.dialect.name, only_unassigned),
+            {"board_id": board_id, "image_name": image_name, "updated_at": now_text()},
         )
+        # insert_ignore reports a matched row as inserted on MySQL and MariaDB.
+        return not only_unassigned or conn.execute(_BOARD_OF, {"image_name": image_name}).scalar_one() == board_id
 
     @write
     def remove(self, conn: Connection, image_name: str, board_id: str) -> bool:

@@ -21,7 +21,8 @@ import {
   normalizeDynamicPromptsSettings,
   sanitizeBatchCount,
 } from '@features/generation/settings';
-import { ensureModelsLoaded, useModelsSelector } from '@features/models';
+import { ensureModelsLoaded, type ModelConfig, useModelsSelector } from '@features/models';
+import { ModelSelect } from '@features/models/react';
 import {
   getVideoAspectRatioParts,
   getVideoDurationSeconds,
@@ -39,11 +40,15 @@ import {
   getReferencesPatch,
   isConditioningClipExcludingFrames,
   isVideoAspectRatioId,
+  isVideoUpscaleScale,
+  VIDEO_UPSCALE_FACTORS,
   isVideoTargetResolution,
   normalizeVideoWidgetValues,
   resolveVideoMode,
 } from '@features/video/core/settings';
 import {
+  isVideoUpscaler,
+  canDoubleVideoRate,
   getAcceleratorLoraChangeResult,
   getAcceleratorToggleResult,
   getH3ModeSwitchSettings,
@@ -85,6 +90,11 @@ import { VideoSourceClipField } from './VideoSourceClipField';
 import { useVideoUi, useVideoUiActions, VIDEO_SECTION_IDS } from './VideoUiContext';
 
 /** Keep section props stable: project patches rerender this widget on every keystroke. */
+
+const UPSCALERS = ['spandrel_image_to_image'] as const;
+const SCALES = createListCollection({
+  items: VIDEO_UPSCALE_FACTORS.map((value) => ({ value: String(value), label: `${value}×` })),
+});
 
 const SWITCH_CHECKED_PROPS = { bg: 'accent.solid' };
 
@@ -289,6 +299,13 @@ export const VideoWidgetView = ({ instance }: { instance?: { id: string } }) => 
     [models, patch, policy.ui.accelerator?.label, t, values]
   );
 
+  const scaleValue = useMemo(() => [String(values.postUpscaleScale)], [values.postUpscaleScale]);
+  const defaultUpscaler = useMemo(() => models.find(isVideoUpscaler), [models]);
+  const togglePostUpscale = useCallback(
+    ({ checked }: { checked: boolean }) =>
+      patch({ postUpscaleModel: checked && defaultUpscaler ? defaultUpscaler : null }),
+    [defaultUpscaler, patch]
+  );
   const set = useMemo(
     () => ({
       // Matched to a built-in the way the picker matches its tiles.
@@ -305,6 +322,15 @@ export const VideoWidgetView = ({ instance }: { instance?: { id: string } }) => 
       modalityScale: (modalityScale: number) => patch({ modalityScale }),
       stgScale: (stgScale: number) => patch({ stgScale }),
       fps: (fps: number) => patch({ fps }),
+      temporal: ({ checked }: { checked: boolean }) => patch({ temporalUpsample: checked }),
+      upscaler: (model: ModelConfig | null) =>
+        patch({ postUpscaleModel: model && isVideoUpscaler(model) ? model : null }),
+      upscaleScale: ({ value }: { value: string[] }) => {
+        const scale = Number(value[0]);
+        if (isVideoUpscaleScale(scale)) {
+          patch({ postUpscaleScale: scale });
+        }
+      },
       autoDuration: ({ checked }: { checked: boolean }) => patch({ autoDuration: checked }),
       steps: (steps: number) => patch({ steps }),
       // Snapped to 8k + 1, or the node snaps silently and the panel shows a number the run did not use.
@@ -852,6 +878,44 @@ export const VideoWidgetView = ({ instance }: { instance?: { id: string } }) => 
                   {t('widgets.video.fixedFps', { fps: policy.fps.defaultValue })}
                 </Text>
               )}
+              {values.model?.base === 'ltx-2' && canDoubleVideoRate(mode, timing.fps) ? (
+                <Switch.Root checked={values.temporalUpsample} onCheckedChange={set.temporal}>
+                  <Switch.HiddenInput />
+                  <Switch.Control _checked={SWITCH_CHECKED_PROPS}>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                  <Switch.Label>{t('widgets.video.temporalUpsample', { fps: timing.fps * 2 })}</Switch.Label>
+                </Switch.Root>
+              ) : null}
+              <Switch.Root
+                disabled={!defaultUpscaler && !values.postUpscaleModel}
+                checked={Boolean(values.postUpscaleModel)}
+                onCheckedChange={togglePostUpscale}
+              >
+                <Switch.HiddenInput />
+                <Switch.Control _checked={SWITCH_CHECKED_PROPS}>
+                  <Switch.Thumb />
+                </Switch.Control>
+                <Switch.Label>{t('widgets.video.postUpscale')}</Switch.Label>
+              </Switch.Root>
+              {values.postUpscaleModel || !defaultUpscaler ? (
+                <Field label={t('models.upscaler')}>
+                  <ModelSelect
+                    installAction
+                    filter={isVideoUpscaler}
+                    modelTypes={UPSCALERS}
+                    scopeLabel={t('models.scopeUpscalers')}
+                    placeholder={t('widgets.upscale.selectSpandrelModel')}
+                    value={values.postUpscaleModel?.key ?? null}
+                    onChange={set.upscaler}
+                  />
+                </Field>
+              ) : null}
+              {values.postUpscaleModel ? (
+                <Field label={t('widgets.upscale.scale')}>
+                  <Select collection={SCALES} value={scaleValue} onValueChange={set.upscaleScale} />
+                </Field>
+              ) : null}
             </Stack>
           </GenerationSettingsSection>
 

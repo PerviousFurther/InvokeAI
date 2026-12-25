@@ -4,7 +4,7 @@ import type {
   ProjectsViewId,
   ScopedDefaults,
   StoredAspectRatioPreset,
-  StoredGeneratePreset,
+  StoredParameterPreset,
   StoredRebalancePreset,
   WorkbenchPreferences,
   WorkflowLibrarySortId,
@@ -57,6 +57,7 @@ export const DEFAULT_PREFERENCES: WorkbenchPreferences = {
   exportIncludesWorkspace: true,
   galleryDestinationNoticeShown: false,
   generatePresets: [],
+  videoPresets: [],
   generatePresetsIncludePrompts: true,
   generateSectionsOpen: {},
   highContrast: false,
@@ -232,20 +233,20 @@ const normalizeRebalancePresets = (values: unknown): StoredRebalancePreset[] => 
   return presets;
 };
 
-const normalizeGeneratePresets = (values: unknown): StoredGeneratePreset[] => {
+const normalizeParameterPresets = (values: unknown): StoredParameterPreset[] => {
   if (!Array.isArray(values)) {
     return [];
   }
 
   const seen = new Set<string>();
-  const presets: StoredGeneratePreset[] = [];
+  const presets: StoredParameterPreset[] = [];
 
   for (const entry of values) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       continue;
     }
 
-    const { id, label, values: snapshot } = entry as Partial<StoredGeneratePreset>;
+    const { id, label, values: snapshot } = entry as Partial<StoredParameterPreset>;
 
     if (
       typeof id !== 'string' ||
@@ -443,7 +444,8 @@ export const normalizeWorkbenchPreferences = (preferences?: WorkbenchPreferences
     typeof preferences?.exportIncludesWorkspace === 'boolean'
       ? preferences.exportIncludesWorkspace
       : DEFAULT_PREFERENCES.exportIncludesWorkspace,
-  generatePresets: normalizeGeneratePresets(preferences?.generatePresets),
+  generatePresets: normalizeParameterPresets(preferences?.generatePresets),
+  videoPresets: normalizeParameterPresets(preferences?.videoPresets),
   generatePresetsIncludePrompts: preferences?.generatePresetsIncludePrompts !== false,
   generateSectionsOpen: normalizeGenerateSectionsOpen(preferences?.generateSectionsOpen),
   installInPlace:

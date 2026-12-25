@@ -8,7 +8,7 @@ import { forwardWheelToStrip, wheelScrollsHorizontally } from '@platform/ui/whee
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 
-/** Sideways-scrolling chrome row with end cues; shared by the center islands and the layout preset strip. */
+/** Sideways-scrolling chrome row with end cues for the center islands. */
 
 export type OverflowEdge = 'end' | 'start';
 type Edge = OverflowEdge;

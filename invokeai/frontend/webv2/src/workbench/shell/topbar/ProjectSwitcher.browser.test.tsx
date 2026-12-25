@@ -5,7 +5,7 @@ import { system } from '@theme/system';
 import { reportProjectSync } from '@workbench/projects/syncStore';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 const harness = vi.hoisted(() => {
@@ -208,6 +208,10 @@ describe('ProjectSwitcher', () => {
   });
 
   it('brightens the trigger chevron while hovered and while the menu is open, like the app menu', async () => {
+    const { innerHeight, innerWidth } = window;
+    await page.viewport(1200, 700);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+
     const resolveColor = (token: string) => {
       const probe = document.createElement('span');
       probe.style.color = system.token.var(`colors.${token}`);
@@ -222,6 +226,7 @@ describe('ProjectSwitcher', () => {
     const chevron = [...trigger.querySelectorAll('svg')].at(-1)!;
     const chevronColor = () => getComputedStyle(chevron).color;
 
+    expect(chevron.checkVisibility()).toBe(true);
     expect(subtle).not.toBe(bright);
     await vi.waitFor(() => expect(chevronColor()).toBe(bright));
 
@@ -252,6 +257,13 @@ describe('ProjectSwitcher', () => {
     const { innerHeight, innerWidth } = window;
 
     try {
+      await page.viewport(390, 844);
+      await vi.waitFor(() => {
+        expect(folderIcon.checkVisibility()).toBe(true);
+        expect(name.checkVisibility()).toBe(false);
+        expect(trigger.querySelector('svg.lucide-chevron-down')!.checkVisibility()).toBe(false);
+      });
+
       await page.viewport(900, 700);
       await vi.waitFor(() => {
         expect(folderIcon.checkVisibility()).toBe(true);

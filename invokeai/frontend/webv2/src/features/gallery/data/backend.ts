@@ -1245,32 +1245,42 @@ const mutateInNameBatches = async (
 export const isInvalidGalleryBoardDestination = (boardId: string): boolean =>
   boardId === 'generated' || boardId === 'assets' || isDateBoardId(boardId);
 
-export const addGalleryImageItemsToBoard = (
+export const addGalleryImageItemsToBoard = async (
   boardId: string,
   imageNames: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onlyUnassigned = false
 ): Promise<GalleryItemOrganizationTransportResult> => {
   if (boardId === 'none' || isInvalidGalleryBoardDestination(boardId)) {
     return Promise.resolve(emptyGalleryItemOrganizationTransportResult());
   }
 
-  return mutateInNameBatches(imageNames, signal, async (batch) => {
+  const result = await mutateInNameBatches(imageNames, signal, async (batch) => {
     const body = await apiFetchJson<unknown>('/api/v1/board_images/batch', {
-      body: JSON.stringify({ board_id: boardId, image_names: batch }),
+      body: JSON.stringify({ board_id: boardId, image_names: batch, only_unassigned: onlyUnassigned || undefined }),
       method: 'POST',
       signal,
     });
     signal?.throwIfAborted();
 
-    return mapGalleryItemOrganizationTransportResult(body, 'added_images');
+    return {
+      ...mapGalleryItemOrganizationTransportResult(body, 'added_images'),
+      failedNames: getOptionalStringArray(body, 'failed_images'),
+    };
   });
+  // The queue can retry this request safely. Skipped names have already moved or disappeared.
+  if (onlyUnassigned && result.failedNames.length > 0) {
+    throw new Error(`${result.failedNames.length} of ${imageNames.length} image(s) could not be added to the board.`);
+  }
+  return result;
 };
 
 export const addImagesToGalleryBoard = async (
   boardId: string,
   imageNames: string[],
-  signal?: AbortSignal
-): Promise<string[]> => (await addGalleryImageItemsToBoard(boardId, imageNames, signal)).succeededNames;
+  signal?: AbortSignal,
+  onlyUnassigned = false
+): Promise<string[]> => (await addGalleryImageItemsToBoard(boardId, imageNames, signal, onlyUnassigned)).succeededNames;
 
 export const removeGalleryImageItemsFromBoard = (
   imageNames: string[],

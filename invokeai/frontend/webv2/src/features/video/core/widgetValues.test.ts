@@ -3,6 +3,7 @@ import type { GenerationModelCatalogItem, MainModelConfig } from '@features/gene
 import { describe, expect, it } from 'vitest';
 
 import { compileVideoGraph } from './graph';
+import { captureVideoPreset, resolveVideoPreset } from './presets';
 import { normalizeVideoWidgetValues } from './settings';
 import {
   getAcceleratorToggleResult,
@@ -44,6 +45,26 @@ const lora = (name: string, base = 'wan', variant: string | null = 'a14b'): Gene
 });
 
 const WAN_VAE_16 = { base: 'wan', key: 'vae16', latent_channels: 16, name: 'Wan 2.1 VAE', type: 'vae' as const };
+
+it('loads only saved video parameters and refuses a missing or replaced model', () => {
+  const model = { ...wanModel('t2v_a14b'), hash: 'original' };
+  const current = { ...createDefaultVideoWidgetValues([model]), positivePrompt: 'current project' };
+  const saved = captureVideoPreset({
+    ...current,
+    steps: 30,
+    positivePrompt: 'private',
+    firstFrameImage: { image_name: 'private.png', width: 512, height: 512 },
+  });
+  expect(JSON.stringify(saved)).not.toContain('private');
+  expect(resolveVideoPreset({ ...saved, positivePrompt: 'unexpected' }, current, [model])).toMatchObject({
+    positivePrompt: 'current project',
+    steps: 30,
+    model,
+  });
+  expect(resolveVideoPreset(saved, current, [])).toBeNull();
+  expect(resolveVideoPreset(saved, current, [{ ...model, hash: 'replacement' }])).toBeNull();
+  expect(resolveVideoPreset({ ...saved, steps: 'bad' }, current, [model])).toBeNull();
+});
 
 describe('createDefaultVideoWidgetValues', () => {
   it('seeds the first supported installed model and its family defaults', () => {
@@ -340,6 +361,19 @@ describe('getVideoWidgetValidationReasons', () => {
     const values = { ...createDefaultVideoWidgetValues(), model: null };
 
     expect(getVideoWidgetValidationReasons(values)).toEqual(['Video needs a Wan 2.2, MiniMax H3 or LTX-2 main model.']);
+  });
+
+  it('blocks an unavailable or 1× post-upscaler until disabled or replaced', () => {
+    const model = wanModel('t2v_a14b');
+    const upscaler = { type: 'spandrel_image_to_image', base: 'any', key: 'up', name: 'Super', scale: 2 };
+    const values = { ...createDefaultVideoWidgetValues([model]), postUpscaleModel: upscaler };
+    for (const models of [[model], [model, { ...upscaler, scale: 1 }], [model, { ...upscaler, is_missing: true }]]) {
+      const synced = syncVideoWidgetValuesWithModels(values, models);
+      expect(getVideoWidgetValidationReasons(values, models)).toEqual([expect.stringMatching(/video upscaler/i)]);
+      expect(getVideoWidgetValidationReasons(synced, models)).toEqual([expect.stringMatching(/video upscaler/i)]);
+      expect(getVideoWidgetValidationReasons({ ...synced, postUpscaleModel: null }, models)).toEqual([]);
+    }
+    expect(getVideoWidgetValidationReasons(values, [model, upscaler])).toEqual([]);
   });
 
   it('passes through settings validation and availability checks', () => {

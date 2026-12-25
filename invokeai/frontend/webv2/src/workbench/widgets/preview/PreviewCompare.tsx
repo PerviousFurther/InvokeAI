@@ -2,6 +2,7 @@ import type { GeneratedImageContract } from '@features/gallery';
 import type { WidgetRuntimeApi } from '@workbench/widgetContracts';
 
 import { Badge, Box, Flex, HStack, SegmentGroup, Stack } from '@chakra-ui/react';
+import { usePreviewImage } from '@features/gallery/utility';
 import { Button, IconButton } from '@platform/ui/Button';
 import { ArrowLeftRightIcon, XIcon } from 'lucide-react';
 import {
@@ -11,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type FocusEvent,
   type PointerEvent,
 } from 'react';
@@ -55,6 +57,11 @@ const OVERLAY_IMAGE_STYLE = {
 } as const;
 
 const sliderTouchStyle = { touchAction: 'none' } as const;
+
+const CompareImage = ({ alt, src, ...props }: ComponentProps<'img'> & { alt: string }) => {
+  const image = usePreviewImage(alt, src);
+  return <img {...props} alt={alt} src={image.src} onError={image.onError} />;
+};
 
 /** Three-mode, project-persisted comparison surface. */
 export const PreviewCompare = ({
@@ -180,7 +187,7 @@ export const PreviewCompare = ({
             onPointerMove={handlePointerMove}
             onPointerUp={endDrag}
           >
-            <img
+            <CompareImage
               alt={baseImage.imageName}
               draggable={false}
               height={baseImage.height}
@@ -189,7 +196,7 @@ export const PreviewCompare = ({
               width={baseImage.width}
             />
             <Box bg="transparent" inset="0" pointerEvents="none" position="absolute" style={clipStyle}>
-              <img
+              <CompareImage
                 alt={compareImage.imageName}
                 draggable={false}
                 height={compareImage.height}
@@ -382,7 +389,7 @@ const HoverCompareFrame = ({
       onPointerLeave={handlePointerLeave}
       onPointerUp={handlePointerEnd}
     >
-      <img
+      <CompareImage
         alt={baseImage.imageName}
         draggable={false}
         height={baseImage.height}
@@ -399,7 +406,7 @@ const HoverCompareFrame = ({
         transitionProperty="opacity"
         transitionTimingFunction="ease"
       >
-        <img
+        <CompareImage
           alt={compareImage.imageName}
           draggable={false}
           height={compareImage.height}
@@ -449,7 +456,7 @@ const CompareSidePane = ({
       touchAction={pane ? 'none' : undefined}
       {...pane?.frameProps}
     >
-      <img
+      <CompareImage
         key={image.imageName}
         ref={pane?.imageRefCallback}
         alt={image.imageName}

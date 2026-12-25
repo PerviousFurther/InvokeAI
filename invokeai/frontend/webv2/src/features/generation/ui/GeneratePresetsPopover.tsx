@@ -56,7 +56,10 @@ const getPresetSettings = (current: object, preset: GeneratePresetRecord): Gener
 
   return normalizeGenerateSettings({
     ...Object.fromEntries([...PRESET_PROMPT_KEYS, ...PRESET_NEWER_KEYS].map((key) => [key, currentValues[key]])),
+    adetailer: [],
+    layerDiffusionEnabled: false,
     ...preset.values,
+    controls: [],
   });
 };
 
@@ -71,6 +74,13 @@ const getPresetComparisonKey = (settings: GenerateSettings, keptKeys: readonly s
   const comparable: Record<string, unknown> = { ...settings };
 
   delete comparable.batchCount;
+  delete comparable.controls;
+  if (!settings.adetailer?.length) {
+    delete comparable.adetailer;
+  }
+  if (!settings.layerDiffusionEnabled) {
+    delete comparable.layerDiffusionEnabled;
+  }
 
   for (const key of GENERATE_TOOL_MODEL_PICK_KEYS) {
     delete comparable[key];
@@ -107,9 +117,15 @@ const getStoredPresetKey = (preset: GeneratePresetRecord): { key: string; keptKe
 
 /** What a preset stores of `settings`: without the prompts unless `includePrompts`. */
 const getPresetValues = (settings: GenerateSettings, includePrompts: boolean): Record<string, unknown> => {
-  const values: Record<string, unknown> = { ...settings };
+  // Account presets travel between projects. ControlNet sources and processed maps belong to their original project.
+  const values: Record<string, unknown> = { ...settings, controls: [] };
 
   if (!includePrompts) {
+    // DINO's target is itself a text prompt. Keep fixed-class detectors with fresh, prompt-free defaults.
+    values.adetailer =
+      settings.adetailer
+        ?.filter((pass) => pass.detector !== 'grounding_dino')
+        .map((pass) => ({ ...pass, detailPrompt: '', target: pass.detector })) ?? [];
     for (const key of PRESET_PROMPT_KEYS) {
       delete values[key];
     }

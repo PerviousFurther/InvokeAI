@@ -63,6 +63,7 @@ import {
   getGalleryStarredLayout,
   getGalleryStarredStripItems,
 } from './galleryGridLayout';
+import { GalleryImageCopyHotkey } from './GalleryImageCopyHotkey';
 import { focusVisibleOperable, GalleryLoadNotice } from './GalleryLoadError';
 import { GalleryProgressSection } from './GalleryProgressSection';
 import { getGallerySelectedImageQuery, isGallerySelectionInScope } from './galleryStateView';
@@ -434,6 +435,7 @@ export const GalleryImageGrid = ({
     pinRevealIndex,
     projectId,
     region,
+    runtime,
     setVisibleRange,
     sparseListing,
     starredStrip,
@@ -520,6 +522,13 @@ export const GalleryImageGrid = ({
       : (sparseListing.total ?? 0)
     : 0;
   const isFollowingLive = followedProgressSessionId !== null;
+  const copyTarget = useMemo(() => {
+    const [target] = actionSelectionRefs;
+    if (isFollowingLive || actionSelectionRefs.length !== 1 || target?.kind !== 'image') {
+      return null;
+    }
+    return loadedItems.find((item) => item.kind === 'image' && item.name === target.name);
+  }, [actionSelectionRefs, isFollowingLive, loadedItems]);
   const isComparisonActive = gallery.isComparisonActive && !isFollowingLive;
   // Not hidden while live frames show: the waiting image stays marked.
   const isCompareArmed = gallery.isCompareArmed;
@@ -1727,6 +1736,15 @@ export const GalleryImageGrid = ({
   const sparseErrorPageOffset = [...(sparseListing?.pageStates ?? [])].find(([, pageState]) => pageState.error)?.[0];
   return (
     <Stack flex="1" gap="0" h="full" minH="0" minW="0" w="full">
+      {copyTarget?.kind === 'image' ? (
+        <GalleryImageCopyHotkey
+          key={`copy:${projectId}:${i18n.language}`}
+          actions={itemActions}
+          id="gallery.copyImage"
+          item={copyTarget}
+          runtime={runtime}
+        />
+      ) : null}
       {isComparisonActive || isCompareArmed ? <GalleryExitCompareHotkey key={`${projectId}:${i18n.language}`} /> : null}
       {listing.status === 'stale-error' &&
       (!usesSparseListing || (Boolean(sparseListing?.pageStates.get(0)?.error) && !sparsePageStatusOffsets.has(0))) ? (

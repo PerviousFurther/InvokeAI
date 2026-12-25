@@ -69,6 +69,7 @@ import {
   applyReferenceExtendNumFrames,
   isConditioningClipExcludingFrames,
   isVideoSourceClipTrimmed,
+  isVideoUpscaleScale,
   REFERENCE_EXTEND_ANCHOR_CONDITIONING,
   MIN_VIDEO_TRIM_FRAMES,
   MINIMAX_H3_HYBRID_BLOCK_RANGE,
@@ -408,6 +409,9 @@ export const isSupportedVideoModel = <T extends { base: string; type: string; fo
     (model.base === 'minimax-h3' && (model.format === 'diffusers' || model.format === 'checkpoint')) ||
     (model.base === 'ltx-2' &&
       (model.format === 'diffusers' || model.format === 'checkpoint' || model.format === 'gguf_quantized')));
+
+export const isVideoUpscaler = (model: ModelConfig) =>
+  model.type === 'spandrel_image_to_image' && !model.is_missing && model.scale !== 1;
 
 /** Components-only and Ref2VA Diffusers folders stay valid stored state but serve only as component sources. */
 export const isVideoModelSelectable = <T extends ModelConfig>(model: T): boolean =>
@@ -1603,6 +1607,10 @@ const findLtx2TextEncoder = (models: readonly ModelConfig[]): ModelConfig | null
 const findLtx2DurationHead = (models: readonly ModelConfig[]): ModelConfig | null =>
   models.find((candidate) => candidate.type === 'ltx2_duration_head' && candidate.base === 'ltx-2') ?? null;
 
+// Extension joins inherit their source rate. Picture-conditioned runs write the source frames directly.
+export const canDoubleVideoRate = (mode: VideoGenerationMode, fps: number) =>
+  mode !== 'extend' && mode !== 'video-to-audio' && fps <= 60;
+
 export const getDefaultVideoSettings = (
   model?: MainModelConfig,
   models: readonly ModelConfig[] = []
@@ -1610,6 +1618,9 @@ export const getDefaultVideoSettings = (
   const config = getVideoConfig(model);
 
   const base: VideoSettings = {
+    temporalUpsample: false,
+    postUpscaleModel: null,
+    postUpscaleScale: 2,
     ltx2ExtendContextFrames: LTX2_EXTEND_CONTEXT_FRAMES,
     ltx2DurationHeadModel: model && model.base === 'ltx-2' ? findLtx2DurationHead(models) : null,
     autoDuration: false,
@@ -2134,6 +2145,15 @@ export const getVideoModelAvailabilityIssues = (
     issues.push({ fields: [], message: `Selected model "${model.name}" is no longer installed.` });
   }
 
+  const selected = settings.postUpscaleModel;
+  if (
+    selected &&
+    isVideoUpscaler(selected) &&
+    !models.some((item) => item.key === selected.key && isVideoUpscaler(item))
+  ) {
+    issues.push({ fields: [], message: `Video upscaler "${selected.name}" is unavailable or cannot enlarge frames.` });
+  }
+
   for (const key of Object.keys(VIDEO_COMPONENT_SETTING_LABELS) as VideoComponentValueKey[]) {
     const value = settings[key];
 
@@ -2329,6 +2349,15 @@ export const getVideoValidationIssues = (model: MainModelConfig, settings: Video
     });
   }
 
+  if (
+    settings.postUpscaleModel &&
+    (!isVideoUpscaler(settings.postUpscaleModel) || !isVideoUpscaleScale(settings.postUpscaleScale))
+  ) {
+    issues.push({
+      fields: [],
+      message: 'Select a video upscaler with at least 2× native scale and a valid target scale.',
+    });
+  }
   if (!Number.isInteger(settings.steps) || settings.steps < config.minSteps) {
     issues.push({ fields: ['steps'], message: `Steps must be a whole number of at least ${config.minSteps}.` });
   }

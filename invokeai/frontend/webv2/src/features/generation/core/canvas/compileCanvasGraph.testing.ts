@@ -3,6 +3,7 @@
 import type { GenerationProjectSettings } from '@features/generation/core/contracts';
 import type {
   ComponentModelConfig,
+  ControlLayerGraphInput,
   GenerateModelConfig,
   GenerateSettings,
   MainModelConfig,
@@ -12,7 +13,6 @@ import type {
 import { getDefaultGenerateSettings } from '@features/generation/core/baseGenerationPolicies';
 import { getFamilyGraphBuilder } from '@features/generation/core/graph';
 
-import type { ControlLayerGraphInput } from './addControlLayers';
 import type { RegionalGuidanceInput } from './addRegionalGuidance';
 import type { CanvasCompileMode, CanvasCompositingSettings, CanvasScalingSettings, Rect } from './types';
 

@@ -8,17 +8,15 @@ import { AppMenu } from './AppMenu';
 import { InvocationCluster } from './InvocationCluster';
 import { LayoutPresetAdminDialogs } from './LayoutPresetAdminDialogs';
 import { LayoutPresetManagerDialog } from './LayoutPresetManagerDialog';
-import { LayoutPresetStrip } from './LayoutPresetStrip';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { HIDE_BELOW_MOBILE_WIDTH } from './topbarBreakpoints';
 import { TopbarProgressRail } from './TopbarProgressRail';
 
-/** Desktop centers presets in a 3-column grid; narrow viewports scroll horizontally so controls never crush. */
 const TOPBAR_STRIP_CSS: SystemStyleObject = {
   alignItems: 'center',
   display: 'grid',
   gap: '2',
-  gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
   h: 'full',
   px: '1.5',
   w: 'full',
@@ -57,8 +55,6 @@ export const TopBar = () => (
             <PaletteButton />
           </Box>
         </HStack>
-
-        <LayoutPresetStrip />
 
         <InvocationCluster />
       </Box>

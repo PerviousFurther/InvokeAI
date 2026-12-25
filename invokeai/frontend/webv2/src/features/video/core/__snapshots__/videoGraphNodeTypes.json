@@ -6,6 +6,7 @@
     "collect collection video_concat videos",
     "core_metadata metadata ltx2_latents_to_video metadata",
     "core_metadata metadata minimax_h3_latents_to_video metadata",
+    "core_metadata metadata spandrel_video_upscale metadata",
     "core_metadata metadata video_concat metadata",
     "core_metadata metadata wan_l2v metadata",
     "extract_video_range fps float_to_int value",
@@ -29,6 +30,7 @@
     "ltx2_denoise audio_latents ltx2_latents_to_video audio_latents",
     "ltx2_denoise video_latents ltx2_latent_upsample video_latents",
     "ltx2_denoise video_latents ltx2_latents_to_video video_latents",
+    "ltx2_denoise video_latents ltx2_temporal_latent_upsample video_latents",
     "ltx2_duration num_frames core_metadata num_frames",
     "ltx2_duration num_frames ltx2_denoise num_frames",
     "ltx2_extend_conditioning audio_conditioning ltx2_denoise audio_prefix_conditioning",
@@ -39,20 +41,24 @@
     "ltx2_image_conditioning video_conditioning ltx2_denoise video_conditioning",
     "ltx2_latent_upsample latents ltx2_denoise latents",
     "ltx2_latents_to_video video collect item",
+    "ltx2_latents_to_video video spandrel_video_upscale video",
     "ltx2_model_loader audio_vae ltx2_audio_conditioning audio_vae",
     "ltx2_model_loader audio_vae ltx2_extend_conditioning audio_vae",
     "ltx2_model_loader audio_vae ltx2_latents_to_video audio_vae",
     "ltx2_model_loader latent_upsampler ltx2_latent_upsample latent_upsampler",
+    "ltx2_model_loader temporal_latent_upsampler ltx2_temporal_latent_upsample latent_upsampler",
     "ltx2_model_loader text_encoder ltx2_text_encoder text_encoder",
     "ltx2_model_loader transformer ltx2_denoise transformer",
     "ltx2_model_loader vae ltx2_extend_conditioning vae",
     "ltx2_model_loader vae ltx2_image_conditioning vae",
     "ltx2_model_loader vae ltx2_latent_upsample vae",
     "ltx2_model_loader vae ltx2_latents_to_video vae",
+    "ltx2_model_loader vae ltx2_temporal_latent_upsample vae",
     "ltx2_model_loader vae ltx2_video_conditioning vae",
     "ltx2_model_loader vocoder ltx2_audio_conditioning vocoder",
     "ltx2_model_loader vocoder ltx2_extend_conditioning vocoder",
     "ltx2_model_loader vocoder ltx2_latents_to_video vocoder",
+    "ltx2_temporal_latent_upsample latents ltx2_latents_to_video video_latents",
     "ltx2_text_encoder conditioning ltx2_denoise positive_conditioning",
     "ltx2_text_encoder conditioning ltx2_duration conditioning",
     "ltx2_text_encoder negative_conditioning ltx2_denoise negative_conditioning",
@@ -79,6 +85,7 @@
     "string value ltx2_text_encoder prompt",
     "string value minimax_h3_text_encoder prompt",
     "string value wan_text_encoder prompt",
+    "video_concat video spandrel_video_upscale video",
     "video_frame_extract image core_metadata first_frame_image",
     "video_frame_extract image minimax_h3_frame_conditioning first_image",
     "video_frame_extract image minimax_h3_text_encoder first_image",
@@ -118,8 +125,10 @@
         "ltx2_latent_upsample",
         "ltx2_latents_to_video",
         "ltx2_model_loader",
+        "ltx2_temporal_latent_upsample",
         "ltx2_text_encoder",
         "ltx2_video_conditioning",
+        "spandrel_video_upscale",
         "string",
         "video_concat"
       ]
@@ -267,6 +276,9 @@
         "ltx2_stg_scale": [
           1
         ],
+        "ltx2_temporal_upsample": [
+          true
+        ],
         "ltx2_text_encoder_model": [],
         "ltx2_two_stage": [
           true
@@ -298,6 +310,10 @@
           true
         ],
         "vae": [],
+        "video_upscale_model": [],
+        "video_upscale_scale": [
+          1.5
+        ],
         "wan_guidance_scale_low_noise": [
           4
         ],
@@ -605,7 +621,8 @@
       ],
       "literalInputs": {
         "fps": [
-          24
+          24,
+          48
         ],
         "is_intermediate": [
           false,
@@ -635,10 +652,29 @@
       "outputs": [
         "audio_vae",
         "latent_upsampler",
+        "temporal_latent_upsampler",
         "text_encoder",
         "transformer",
         "vae",
         "vocoder"
+      ]
+    },
+    "ltx2_temporal_latent_upsample": {
+      "inputs": [
+        "latent_upsampler",
+        "vae",
+        "video_latents"
+      ],
+      "literalInputs": {
+        "is_intermediate": [
+          true
+        ],
+        "use_cache": [
+          true
+        ]
+      },
+      "outputs": [
+        "latents"
       ]
     },
     "ltx2_text_encoder": {
@@ -865,6 +901,25 @@
         "conditioning"
       ]
     },
+    "spandrel_video_upscale": {
+      "inputs": [
+        "metadata",
+        "video"
+      ],
+      "literalInputs": {
+        "is_intermediate": [
+          false
+        ],
+        "scale": [
+          1.5
+        ],
+        "spandrel_model": [],
+        "use_cache": [
+          false
+        ]
+      },
+      "outputs": []
+    },
     "string": {
       "inputs": [],
       "literalInputs": {
@@ -888,7 +943,8 @@
       ],
       "literalInputs": {
         "is_intermediate": [
-          false
+          false,
+          true
         ],
         "size_mismatch": [
           "match_first"
@@ -903,7 +959,9 @@
           false
         ]
       },
-      "outputs": []
+      "outputs": [
+        "video"
+      ]
     },
     "video_frame_extract": {
       "inputs": [

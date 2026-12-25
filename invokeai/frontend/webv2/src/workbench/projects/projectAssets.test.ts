@@ -1,3 +1,4 @@
+import { normalizeGenerateControls } from '@features/generation/settings';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -384,4 +385,29 @@ describe('selectCoverImageName', () => {
     });
     expect(selectCoverImageName(document)).toBe('deep.png');
   });
+});
+
+it('bundles and remaps both the original and processed Generate control image', () => {
+  const controls = normalizeGenerateControls([
+    {
+      id: 'control',
+      imageName: 'edges.png',
+      original: { imageName: 'source.png' },
+      kind: 'controlnet',
+      model: { key: 'outline', base: 'sdxl', type: 'controlnet', name: 'Outline' },
+      weight: 1,
+      beginEndStepPct: [0, 1],
+      isEnabled: true,
+    },
+  ]);
+  const document = { widgetInstances: { generate: { typeId: 'generate', state: { values: { controls } } } } };
+  expect(collectLiveAssetRefs(document).images).toEqual(new Set(['edges.png', 'source.png']));
+  const remapped = remapAssetRefs(document, {
+    ...noMappings,
+    images: new Map([
+      ['edges.png', 'new-edges.png'],
+      ['source.png', 'new-source.png'],
+    ]),
+  });
+  expect(collectLiveAssetRefs(remapped).images).toEqual(new Set(['new-edges.png', 'new-source.png']));
 });

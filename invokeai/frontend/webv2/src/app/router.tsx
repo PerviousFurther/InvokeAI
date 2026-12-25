@@ -247,7 +247,7 @@ const startupRedirects = createStartupRedirects(
 );
 
 const authenticatedRoute = createRoute({
-  beforeLoad: async ({ location, preload }) => {
+  beforeLoad: async ({ cause, location, preload }) => {
     const session = await ensureReadyAuthSession();
 
     if (session.multiuserEnabled) {
@@ -262,7 +262,15 @@ const authenticatedRoute = createRoute({
 
     // What's New compares this with the account's last-seen version; it never holds up the route.
     void loadAppVersion();
-    const preferences = await loadWorkbenchSettings();
+    // A direct editor entry needs its session regardless of startup preferences. Home only needs it after opt-in.
+    const enteringEditor = cause === 'enter' && !preload && location.pathname === '/app';
+    if (enteringEditor) {
+      void import('./WorkbenchApp');
+    }
+    const [preferences, entryOpenProjectIds] = await Promise.all([
+      loadWorkbenchSettings(),
+      enteringEditor && !location.searchStr ? peekOpenProjectIds() : undefined,
+    ]);
 
     const startup = await startupRedirects.take(
       { pathname: location.pathname, preload },
@@ -272,6 +280,7 @@ const authenticatedRoute = createRoute({
     if (startup) {
       throw redirect(startup);
     }
+    return { entryOpenProjectIds };
   },
   component: AuthenticatedLayout,
   getParentRoute: () => rootRoute,
@@ -383,7 +392,7 @@ const notFoundRoute = createRoute({
 });
 
 const workbenchRoute = createRoute({
-  beforeLoad: async ({ cause, search }) => {
+  beforeLoad: async ({ cause, context, search }) => {
     // Preload the editor during the session peek; the module loader deduplicates the lazy-route import.
     void import('./WorkbenchApp');
 
@@ -392,7 +401,8 @@ const workbenchRoute = createRoute({
       return;
     }
 
-    const openProjectIds = await peekOpenProjectIds();
+    const openProjectIds =
+      context.entryOpenProjectIds === undefined ? await peekOpenProjectIds() : context.entryOpenProjectIds;
 
     if (openProjectIds !== null && openProjectIds.length === 0) {
       throw redirect({ to: '/' });

@@ -42,6 +42,7 @@ vi.mock('react-i18next', () => ({
 const actions = { clearSelection: vi.fn<(...args: unknown[]) => void>() };
 const itemActions = {
   deleteItems: vi.fn(async () => {}),
+  copyImage: vi.fn(),
   downloadItem: vi.fn(async () => {}),
   downloadItems: vi.fn(async () => {}),
   moveItemsToBoard: vi.fn(async () => {}),

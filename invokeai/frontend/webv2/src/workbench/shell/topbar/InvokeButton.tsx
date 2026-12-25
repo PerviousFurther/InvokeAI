@@ -18,7 +18,7 @@ import type * as InvokePopoverBodyModule from './InvokePopoverBody';
 import type { InvocationState } from './useInvocationState';
 
 import { getInvokeIconMode } from './invokeButtonModel';
-import { HIDE_BELOW_HINT_WIDTH } from './topbarBreakpoints';
+import { HIDE_BELOW_HINT_WIDTH, PHONE_MEDIA } from './topbarBreakpoints';
 import { TopbarShortcutKeys } from './TopbarShortcutKeys';
 
 type InvokePopoverBodyComponent = typeof InvokePopoverBodyModule.InvokePopoverBody;
@@ -38,7 +38,12 @@ const loadPopoverBody = (): Promise<InvokePopoverBodyComponent> =>
   ));
 
 /** Invoke overlaps the iterations field's frame; doubled specificity beats the Group's `!important` reset. */
-const INVOKE_BUTTON_CSS = { '&&': { borderRadius: 'control !important' } } as const;
+const INVOKE_BUTTON_CSS = {
+  '&&': { borderRadius: 'control !important' },
+  [PHONE_MEDIA]: { px: '1.5', gap: '1' },
+} as const;
+const FULL_LABEL_CSS = { [PHONE_MEDIA]: { display: 'none' } } as const;
+const SHORT_LABEL_CSS = { display: 'none', [PHONE_MEDIA]: { display: 'inline' } } as const;
 /** The hint inherits the button's text color; its frame is that color, faded. */
 const SHORTCUT_BORDER = 'color-mix(in oklab, currentColor 40%, transparent)';
 const POPOVER_POSITIONING = { placement: 'bottom-end', gutter: 6 } as const;
@@ -354,7 +359,8 @@ export const InvokeButton = ({
 
   // Preparing is the one state with nothing to do: the reason describes the unavailable control, ahead of the route.
   const unavailable = useUnavailableControl(isPreparing ? t('topbar.invoke.preparing') : undefined, undefined);
-  // The route and its lock show only in the card and a decorative mark, so the description carries them.
+  const label = showsIssues ? t('topbar.invoke.issueCount', { count: issues.length }) : t('topbar.invoke.invoke');
+  // The description carries the full route and its lock even when the source label is hidden.
   const routeLabels = {
     // Video results always land in the Gallery, whatever destination the route holds.
     destination: t(ROUTE_LABEL_KEYS[state.invocation.sourceId === 'video' ? 'gallery' : state.invocation.destination]),
@@ -399,6 +405,8 @@ export const InvokeButton = ({
           aria-expanded={showsIssues ? mode === 'pinned' : undefined}
           aria-haspopup={showsIssues ? 'dialog' : undefined}
           aria-keyshortcuts={ariaKeyShortcuts}
+          aria-label={label}
+          borderColor={showsIssues ? 'border.error' : undefined}
           colorPalette={showsIssues ? 'gray' : 'brand'}
           css={INVOKE_BUTTON_CSS}
           cursor={isPreparing ? 'not-allowed' : undefined}
@@ -439,7 +447,18 @@ export const InvokeButton = ({
               </ProgressCircle.Root>
             )}
           </Box>
-          {showsIssues ? t('topbar.invoke.issueCount', { count: issues.length }) : t('topbar.invoke.invoke')}
+          {showsIssues && !isRouteFixed ? (
+            <>
+              <Box as="span" css={FULL_LABEL_CSS}>
+                {label}
+              </Box>
+              <Box as="span" css={SHORT_LABEL_CSS}>
+                {t('topbar.invoke.invoke')}
+              </Box>
+            </>
+          ) : (
+            label
+          )}
           <span hidden id={routeDescriptionId}>
             {routeDescription}
           </span>

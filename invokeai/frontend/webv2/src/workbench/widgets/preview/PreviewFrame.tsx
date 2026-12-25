@@ -5,7 +5,7 @@ import type * as VideoPlayerModule from '@platform/ui/video-player/VideoPlayer';
 
 import { Badge, Flex, Text } from '@chakra-ui/react';
 import { useDraggable } from '@dnd-kit/core';
-import { getGalleryItemDragData, getGalleryItemDragId } from '@features/gallery/utility';
+import { getGalleryItemDragData, getGalleryItemDragId, usePreviewImage } from '@features/gallery/utility';
 import { getAuthSession, refreshProtectedMediaCookie } from '@features/identity';
 import { canCopyImage, copyImage } from '@platform/browser/clipboard';
 import { useMountEffect } from '@platform/react/useMountEffect';
@@ -16,7 +16,6 @@ import {
   lazy,
   Suspense,
   useCallback,
-  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
@@ -66,7 +65,7 @@ interface PreviewFrameProps {
   dragItem?: GalleryItemRef;
   frameHeight: number;
   frameWidth: number;
-  /** Keep the last denoise frame until source decoding completes, then notify onSourceLoaded. */
+  /** Keep the last denoise frame until either a thumbnail or the full image can paint. */
   holdSource?: StreamingImageSource | null;
   /** A settled image failed to load. */
   onSourceError?: () => void;
@@ -239,7 +238,12 @@ const PreviewImageFrame = ({
     }),
     [isLive, shouldAntialiasLiveImage]
   );
-  const imageRef = useRef<HTMLImageElement | null>(null);
+  const {
+    cached,
+    onError: discardImage,
+    src: imageSrc,
+  } = usePreviewImage(isLive ? '' : (source?.alt ?? ''), source?.src);
+  const [readyThumbnail, setReadyThumbnail] = useState<string | null>(null);
   const [settledSrc, setSettledSrc] = useState<string | null>(null);
   const isHolding = Boolean(holdSource && source && settledSrc !== source.src);
   // Settled images mount one element per source: a reused element whose new source is still downloading would keep
@@ -247,53 +251,50 @@ const PreviewImageFrame = ({
   // frames keep reusing theirs, since each denoise step is a new data URL.
   const imageKey = isLive ? undefined : source?.src;
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const isShowingPlaceholder = Boolean(placeholderSrc && !isLive && !isHolding && source && loadedSrc !== source.src);
-  const handleSourceSettled = useCallback(
-    (event: SyntheticEvent<HTMLImageElement>) => {
-      const src = event.currentTarget.getAttribute('src');
+  const isShowingPlaceholder = Boolean(placeholderSrc && !cached && !isLive && source && loadedSrc !== source.src);
+  const handleSourceSettled = useCallback(() => {
+    const src = source?.src;
 
-      // Only a frame with a placeholder tracks loading; live frames never have one.
-      if (src !== null && placeholderSrc) {
-        setLoadedSrc(src);
-      }
+    // Only a frame with a placeholder tracks loading; live frames never have one.
+    if (src && placeholderSrc) {
+      setLoadedSrc(src);
+    }
 
-      // Only tracked while a hold is up: a live frame is a new data URL every step, and settling each one would
-      // re-render the frame per step for nothing.
-      if (src === null || !holdSource) {
-        return;
-      }
-
-      setSettledSrc(src);
-      onSourceLoaded?.(src);
-    },
-    [holdSource, onSourceLoaded, placeholderSrc]
-  );
-  const handleSourceError = useCallback(
-    (event: SyntheticEvent<HTMLImageElement>) => {
-      handleSourceSettled(event);
-      onSourceError?.();
-    },
-    [handleSourceSettled, onSourceError]
-  );
-  // A hold arriving after the image already decoded (a cached image, or the element reused across a source swap) would
-  // never see a load event.
-  useEffect(() => {
-    const image = imageRef.current;
-
-    if (
-      !holdSource ||
-      !source ||
-      !image ||
-      image.getAttribute('src') !== source.src ||
-      !image.complete ||
-      image.naturalWidth === 0
-    ) {
+    // Only tracked while a hold is up: a live frame is a new data URL every step, and settling each one would
+    // re-render the frame per step for nothing.
+    if (!src || !holdSource) {
       return;
     }
 
-    setSettledSrc(source.src);
-    onSourceLoaded?.(source.src);
-  }, [holdSource, onSourceLoaded, source]);
+    setSettledSrc(src);
+    onSourceLoaded?.(src);
+  }, [holdSource, onSourceLoaded, placeholderSrc, source]);
+  const handleSourceError = useCallback(() => {
+    discardImage?.();
+    handleSourceSettled();
+    onSourceError?.();
+  }, [discardImage, handleSourceSettled, onSourceError]);
+  // A hold arriving after the image already decoded (a cached image, or the element reused across a source swap) would
+  // never see a load event.
+  const attachImage = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (
+        holdSource &&
+        source &&
+        image?.complete &&
+        image.naturalWidth > 0 &&
+        image.getAttribute('src') === imageSrc &&
+        settledSrc !== source.src
+      ) {
+        setSettledSrc(source.src);
+        onSourceLoaded?.(source.src);
+      }
+    },
+    [holdSource, imageSrc, onSourceLoaded, source, settledSrc]
+  );
+  const handleThumbnailLoad = useCallback((event: SyntheticEvent<HTMLImageElement>) => {
+    setReadyThumbnail(event.currentTarget.getAttribute('src'));
+  }, []);
   const heldImageStyle = useMemo<CSSProperties>(() => ({ ...imageStyle, visibility: 'hidden' }), [imageStyle]);
   const holdImageStyle = useMemo<CSSProperties>(
     () => ({
@@ -318,15 +319,16 @@ const PreviewImageFrame = ({
           draggable={false}
           src={placeholderSrc}
           style={PLACEHOLDER_IMAGE_STYLE}
+          onLoad={handleThumbnailLoad}
         />
       ) : null}
       <img
         key={imageKey}
-        ref={imageRef}
+        ref={attachImage}
         alt={source.alt}
         draggable={false}
         height={frameHeight}
-        src={source.src}
+        src={imageSrc}
         style={isHolding ? heldImageStyle : imageStyle}
         width={frameWidth}
         onError={handleSourceError}
@@ -334,7 +336,7 @@ const PreviewImageFrame = ({
       />
       {/* The hidden finished image keeps the frame's geometry; the held frame
           only paints over it until the real pixels are ready. */}
-      {isHolding && holdSource ? (
+      {isHolding && holdSource && !(isShowingPlaceholder && readyThumbnail === placeholderSrc) ? (
         <img aria-hidden="true" alt="" draggable={false} src={holdSource.src} style={holdImageStyle} />
       ) : null}
     </>

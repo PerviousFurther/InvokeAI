@@ -9,9 +9,14 @@ import {
   invalidateGalleryBoardDestinations,
 } from '@features/gallery/queries';
 import { createDefaultVideoWidgetValues, normalizeVideoWidgetValues, VideoUiProvider } from '@features/video';
+import { createUuid } from '@platform/browser/randomUuid';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFindGalleryItem } from '@workbench/image-actions/useFindGalleryItem';
-import { useWorkbenchPreferenceSelector } from '@workbench/settings/store';
+import {
+  getWorkbenchPreferences,
+  patchWorkbenchPreferences,
+  useWorkbenchPreferenceSelector,
+} from '@workbench/settings/store';
 import { useNotify } from '@workbench/useNotify';
 import { useOpenWorkbenchWidget } from '@workbench/useOpenWorkbenchWidget';
 import {
@@ -132,6 +137,23 @@ export const VideoUiAdapterProvider = ({ children }: { children: ReactNode }) =>
     );
   }, [queryClient]);
   const findInGallery = useFindGalleryItem();
+  const items = useWorkbenchPreferenceSelector((preferences) => preferences.videoPresets);
+  const presets = useMemo<VideoUiAdapter['presets']>(
+    () => ({
+      items,
+      save: (label, values) => {
+        const current = getWorkbenchPreferences().videoPresets;
+        void patchWorkbenchPreferences({ videoPresets: [...current, { id: createUuid(), label, values }] });
+      },
+      remove: (id) => {
+        void patchWorkbenchPreferences({
+          videoPresets: getWorkbenchPreferences().videoPresets.filter((item) => item.id !== id),
+        });
+      },
+    }),
+    [items]
+  );
+
   const adapter = useMemo<VideoUiAdapter>(
     () => ({
       ...project,
@@ -140,6 +162,7 @@ export const VideoUiAdapterProvider = ({ children }: { children: ReactNode }) =>
       notifications,
       patchValues,
       playVideoSpanInPreview,
+      presets,
       readValues,
       refreshBoardDestinations,
       reportError,
@@ -153,6 +176,7 @@ export const VideoUiAdapterProvider = ({ children }: { children: ReactNode }) =>
       notifications,
       patchValues,
       playVideoSpanInPreview,
+      presets,
       project,
       readValues,
       refreshBoardDestinations,

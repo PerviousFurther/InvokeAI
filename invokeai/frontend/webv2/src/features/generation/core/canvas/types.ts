@@ -4,9 +4,8 @@ import type {
   GraphContract,
   ResultDestination,
 } from '@features/generation/core/contracts';
-import type { GenerateModelConfig, GenerateSettings } from '@features/generation/core/types';
+import type { ControlLayerGraphInput, GenerateModelConfig, GenerateSettings } from '@features/generation/core/types';
 
-import type { ControlLayerGraphInput } from './addControlLayers';
 import type { RegionalGuidanceInput } from './addRegionalGuidance';
 
 export interface Rect {

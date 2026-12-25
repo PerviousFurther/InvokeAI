@@ -34,11 +34,12 @@ import {
   galleryItemsPageOptions,
   galleryStarredStripOptions,
 } from '@features/gallery/queries';
+import { usePreviewImage } from '@features/gallery/utility';
 import { useMountEffect } from '@platform/react/useMountEffect';
 import { parseDateTokens } from '@platform/search/dateTokens';
 import { captureAccountScope, isAccountScopeCurrent } from '@platform/state/accountLifecycle';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 
 /** Query merging, cursor, boundary fetches and prefetch over shared absolute pages. */
 
@@ -1001,21 +1002,10 @@ export const usePreviewNavigation = ({
     selectedItemPageOffset,
   ]);
 
-  // Prefetch the images a step would land on to avoid decode flashes during navigation.
-  const previousNeighborUrl =
-    neighbors.previous?.kind === 'item' && neighbors.previous.item.kind === 'image'
-      ? neighbors.previous.item.fullUrl
-      : null;
-  const nextNeighborUrl =
-    neighbors.next?.kind === 'item' && neighbors.next.item.kind === 'image' ? neighbors.next.item.fullUrl : null;
-
-  useEffect(() => {
-    [previousNeighborUrl, nextNeighborUrl].forEach((url) => {
-      if (url) {
-        new Image().src = url;
-      }
-    });
-  }, [nextNeighborUrl, previousNeighborUrl]);
+  const previous = neighbors.previous?.kind === 'item' ? neighbors.previous.item : null;
+  const next = neighbors.next?.kind === 'item' ? neighbors.next.item : null;
+  usePreviewImage(previous?.name ?? '', previous?.kind === 'image' ? previous.fullUrl : undefined, true);
+  usePreviewImage(next?.name ?? '', next?.kind === 'image' ? next.fullUrl : undefined, true);
 
   return {
     boardItems,

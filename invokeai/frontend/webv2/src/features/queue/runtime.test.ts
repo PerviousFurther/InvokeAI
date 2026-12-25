@@ -4,6 +4,7 @@ import type {
   QueueBackendInvocation,
   QueueBackendPort,
   QueueResultImage,
+  QueueResultReader,
   QueueResultVideo,
 } from '@features/queue/core/types';
 import type { BackendConnectionStatus } from '@platform/transport/types';
@@ -58,7 +59,7 @@ const createPendingQueueItem = (): QueueItem => ({
   status: 'pending',
 });
 
-const createTestBackend = (overrides: Partial<QueueBackendPort> = {}): QueueBackendPort => ({
+const createTestBackend = (overrides: Partial<QueueBackendPort & QueueResultReader> = {}): QueueBackendPort => ({
   cancelItem: vi.fn(),
   cancelQueueItems: vi.fn(),
   cancelQueueItemsByBatchIds: vi.fn(),
@@ -73,8 +74,11 @@ const createTestBackend = (overrides: Partial<QueueBackendPort> = {}): QueueBack
   enqueueGenerate: vi.fn(),
   enqueueWorkflow: vi.fn(),
   getItem: vi.fn(),
-  getResultImages: vi.fn().mockResolvedValue([]),
-  getResultVideoNames: vi.fn().mockResolvedValue([]),
+  createResultReader: () => ({
+    preloadImage: overrides.preloadImage ?? vi.fn(),
+    getResultImages: overrides.getResultImages ?? vi.fn().mockResolvedValue([]),
+    getResultVideoNames: overrides.getResultVideoNames ?? vi.fn().mockResolvedValue([]),
+  }),
   getResultVideos: vi.fn().mockResolvedValue([]),
   listItems: vi.fn().mockResolvedValue([]),
   on: vi.fn(() => vi.fn()),
@@ -342,8 +346,7 @@ describe('queue runtime', () => {
       enqueueGenerate,
       enqueueWorkflow: vi.fn(),
       getItem: vi.fn(),
-      getResultImages: vi.fn(),
-      getResultVideoNames: vi.fn().mockResolvedValue([]),
+      createResultReader: vi.fn(),
       getResultVideos: vi.fn().mockResolvedValue([]),
       listItems,
       on: vi.fn(() => vi.fn()),
@@ -1559,10 +1562,10 @@ describe('queue runtime', () => {
 
 describe('queue runtime video board routing', () => {
   const createHarness = (options: {
-    getResultVideoNames: QueueBackendPort['getResultVideoNames'];
+    getResultVideoNames: QueueResultReader['getResultVideoNames'];
     getResultVideos?: QueueBackendPort['getResultVideos'];
     galleryBoardId?: string | null;
-    getResultImages?: QueueBackendPort['getResultImages'];
+    getResultImages?: QueueResultReader['getResultImages'];
     graphNodes?: Record<string, QueueBackendInvocation>;
     videoBoards?: Record<string, string>;
     workflowBatchData?: QueueWorkflowBatchDatum[][];
@@ -1600,8 +1603,11 @@ describe('queue runtime video board routing', () => {
       enqueueGenerate: vi.fn(),
       enqueueWorkflow: vi.fn(),
       getItem: vi.fn(),
-      getResultImages: options.getResultImages ?? vi.fn().mockResolvedValue([]),
-      getResultVideoNames: options.getResultVideoNames,
+      createResultReader: () => ({
+        preloadImage: vi.fn(),
+        getResultImages: options.getResultImages ?? vi.fn().mockResolvedValue([]),
+        getResultVideoNames: options.getResultVideoNames,
+      }),
       getResultVideos:
         options.getResultVideos ??
         vi.fn((videoNames: string[], sourceQueueItemId: string, queuedAt: string) =>
@@ -1799,6 +1805,40 @@ describe('queue runtime video board routing', () => {
     width: 512,
   });
 
+  it('previews immediately but only settles after retrying a failed board write', async () => {
+    const { commands, destinations, runtime } = createHarness({
+      getResultImages: vi.fn().mockResolvedValue([resultImage('finished.png')]),
+      getResultVideoNames: vi.fn().mockResolvedValue([]),
+    });
+    let fail: (error: Error) => void = () => undefined;
+    destinations.addImagesToGalleryBoard.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        })
+    );
+    runtime.start();
+    await vi.waitFor(() => {
+      expect(commands.routePartialResults).toHaveBeenCalledWith(
+        expect.objectContaining({ images: [resultImage('finished.png')] })
+      );
+      expect(destinations.addImagesToGalleryBoard).toHaveBeenCalledTimes(1);
+    });
+    expect(destinations.addImagesToGalleryBoard).toHaveBeenCalledExactlyOnceWith('board-1', ['finished.png']);
+    expect(commands.refreshBackendData).not.toHaveBeenCalled();
+    expect(commands.routeResults).not.toHaveBeenCalled();
+    fail(new Error('Board unavailable'));
+    await vi.waitFor(() =>
+      expect(commands.recordError).toHaveBeenCalledWith(
+        expect.objectContaining({ area: 'queue-results', message: 'Board unavailable' })
+      )
+    );
+    await vi.waitFor(() => expect(commands.routeResults).toHaveBeenCalledTimes(1));
+    expect(destinations.addImagesToGalleryBoard).toHaveBeenCalledTimes(2);
+    expect(commands.routePartialResults).toHaveBeenCalledTimes(1);
+    await runtime.dispose();
+  });
+
   it('never routes an input image echoed into the results (first-frame keyframe)', async () => {
     const { commands, destinations, runtime } = createHarness({
       getResultImages: vi.fn().mockResolvedValue([resultImage('keyframe.png'), resultImage('generated.png')]),
@@ -1869,7 +1909,7 @@ describe('queue runtime video board routing', () => {
 describe('queue runtime retries', () => {
   const createRetryHarness = (
     queueItem: QueueItem,
-    backendOverrides: Partial<QueueBackendPort> = {},
+    backendOverrides: Partial<QueueBackendPort & QueueResultReader> = {},
     services: {
       journal?: QueueRunJournalPort;
       locks?: QueueRunLockPort;
@@ -2263,7 +2303,7 @@ describe('queue runtime retries', () => {
     Promise.resolve([{ imageName: `rerun-${itemId}.png`, sourceBackendItemId: itemId } as QueueResultImage]);
   const openCanvasTab = (
     server: ReturnType<typeof createDeliveryServer>,
-    getResultImages: QueueBackendPort['getResultImages'] = vi.fn(rerunImages),
+    getResultImages: QueueResultReader['getResultImages'] = vi.fn(rerunImages),
     locks: QueueRunLockPort = createTestLocks(vi.fn())
   ) =>
     createRetryHarness(

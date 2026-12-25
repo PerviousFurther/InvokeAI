@@ -61,6 +61,11 @@ export const VIDEO_ASPECT_RATIO_IDS: readonly VideoAspectRatioId[] = [
   '9:21',
 ];
 
+export const VIDEO_UPSCALE_FACTORS = [1.5, 2, 2.5, 3, 3.5, 4] as const;
+
+export const isVideoUpscaleScale = (value: unknown): value is VideoWidgetValues['postUpscaleScale'] =>
+  VIDEO_UPSCALE_FACTORS.some((factor) => value === factor);
+
 export const isVideoAspectRatioId = (value: unknown): value is VideoAspectRatioId =>
   typeof value === 'string' && (VIDEO_ASPECT_RATIO_IDS as readonly string[]).includes(value);
 
@@ -371,6 +376,12 @@ export const normalizeVideoSettings = (values: unknown): VideoSettings | null =>
     h3TransformerModel: isMainModelConfig(values.h3TransformerModel) ? values.h3TransformerModel : null,
     ltx2TextEncoderModel: isModelIdentifierConfig(values.ltx2TextEncoderModel) ? values.ltx2TextEncoderModel : null,
     ltx2DurationHeadModel: ltx2DurationHeadModel,
+    temporalUpsample: values.temporalUpsample === true,
+    postUpscaleModel:
+      isModelIdentifierConfig(values.postUpscaleModel) && values.postUpscaleModel.type === 'spandrel_image_to_image'
+        ? values.postUpscaleModel
+        : null,
+    postUpscaleScale: isVideoUpscaleScale(values.postUpscaleScale) ? values.postUpscaleScale : 2,
     autoDuration,
     acceleratorEnabled,
     acceleratorLoraKeys: acceleratorEnabled ? acceleratorLoraKeys : [],
@@ -435,6 +446,9 @@ export const isVideoSettings = (values: unknown): values is VideoSettings => {
 
   // Strict only over the keys normalize would have to invent.
   return (
+    values.temporalUpsample === normalized.temporalUpsample &&
+    values.postUpscaleModel === normalized.postUpscaleModel &&
+    values.postUpscaleScale === normalized.postUpscaleScale &&
     values.h3TaskOverride === normalized.h3TaskOverride &&
     isSeedMode(values.seedMode) &&
     isVideoAspectRatioId(values.aspectRatioId) &&
@@ -518,6 +532,7 @@ export const cloneVideoWidgetValues = (values: VideoWidgetValues): VideoWidgetVa
   lastFrameImage: values.lastFrameImage ? { ...values.lastFrameImage } : null,
   loras: values.loras.map((lora) => ({ ...lora, model: { ...lora.model } })),
   ltx2TextEncoderModel: values.ltx2TextEncoderModel ? { ...values.ltx2TextEncoderModel } : null,
+  postUpscaleModel: values.postUpscaleModel ? { ...values.postUpscaleModel } : null,
   ltx2DurationHeadModel: values.ltx2DurationHeadModel ? { ...values.ltx2DurationHeadModel } : null,
   autoDuration: values.autoDuration,
   model: values.model ? { ...values.model } : null,

@@ -12,7 +12,7 @@ import type {
 import type { Project } from '@workbench/projectContracts';
 import type { ScopedDefaults } from '@workbench/settings/contracts';
 
-import { ensureGalleryBoardDestinations } from '@features/gallery/queries';
+import { ensureGalleryBoardDestinations, fetchGalleryVideoMetadata } from '@features/gallery/queries';
 import { resolveDynamicPrompts } from '@features/generation/prompts';
 import { sanitizeBatchCount } from '@features/generation/settings';
 import { normalizeUpscaleWidgetValues } from '@features/upscale';
@@ -60,6 +60,13 @@ const readModelOnlyUpscaleSourceMetadata = (
   }
 
   const values = normalizeUpscaleWidgetValues(getProjectWidgetValues(project, 'upscale'));
+  const videoName = values?.inputVideo?.video_name;
+  if (videoName) {
+    return fetchGalleryVideoMetadata(queryClient, owner, videoName).then(
+      (metadata) => ({ videoName, metadata }),
+      (error: unknown) => ({ error, imageName: videoName })
+    );
+  }
   const imageName = values?.mode === 'model-only' ? values.inputImage?.image_name : undefined;
 
   // Loaded on demand: the reader's gallery transport stays out of the editor's startup graph.

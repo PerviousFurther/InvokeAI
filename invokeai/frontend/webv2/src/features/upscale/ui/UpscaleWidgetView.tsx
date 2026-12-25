@@ -173,6 +173,7 @@ const COMPONENT_FIELD_UI: Record<
 
 // Revision zero means the table is absent, whatever its request's status.
 const selectCapabilitiesRevision = (snapshot: ArchitectureCapabilitiesSnapshot) => snapshot.revision;
+const VIDEO_SCALE_MARKS = [1.5, 2, 4];
 const SCALE_MARKS = [1, 2, 4, 8, 16];
 const CREATIVITY_MARKS = [UPSCALE_CREATIVITY_MIN, 0, UPSCALE_CREATIVITY_MAX];
 const STRUCTURE_MARKS = [UPSCALE_STRUCTURE_MIN, 0, UPSCALE_STRUCTURE_MAX];
@@ -247,7 +248,7 @@ const useModelOnlyPlanNote = (nativeScale: number | null, scale: number): string
 
 /** The result's size. Refine floors it to the served grid; the revision is an argument for the reason `getFieldErrors` gives. */
 const getOutputDimensions = (
-  inputImage: NonNullable<UpscaleWidgetValues['inputImage']>,
+  inputImage: NonNullable<UpscaleWidgetValues['inputImage' | 'inputVideo']>,
   values: Pick<UpscaleWidgetValues, 'mode' | 'model' | 'scale' | 'upscaleModel'>,
   _capabilitiesRevision: number
 ) => getUpscaleOutputDimensions(inputImage, values);
@@ -256,11 +257,12 @@ const UpscaleOutputPreflight = memo(
   function UpscaleOutputPreflight({
     capabilitiesRevision,
     inputImage,
+    inputVideo,
     mode,
     model,
     scale,
     upscaleModel,
-  }: Pick<UpscaleWidgetValues, 'inputImage' | 'mode' | 'model' | 'scale' | 'upscaleModel'> & {
+  }: Pick<UpscaleWidgetValues, 'inputImage' | 'inputVideo' | 'mode' | 'model' | 'scale' | 'upscaleModel'> & {
     capabilitiesRevision: number;
   }) {
     const { t } = useTranslation();
@@ -268,11 +270,12 @@ const UpscaleOutputPreflight = memo(
     const nativeScale = mode === 'model-only' ? getSpandrelNativeScale(upscaleModel) : null;
     const planNote = useModelOnlyPlanNote(nativeScale, scale);
 
-    if (!inputImage) {
+    const input = inputVideo ?? inputImage;
+    if (!input) {
       return null;
     }
 
-    const output = getOutputDimensions(inputImage, { mode, model, scale, upscaleModel }, capabilitiesRevision);
+    const output = getOutputDimensions(input, { mode, model, scale, upscaleModel }, capabilitiesRevision);
     const outputMegapixels = (output.width * output.height) / 1_000_000;
     const isLargeOutput = outputMegapixels >= LARGE_OUTPUT_MEGAPIXELS;
 
@@ -289,7 +292,7 @@ const UpscaleOutputPreflight = memo(
               fontVariantNumeric="tabular-nums"
               justifyContent="flex-end"
             >
-              {DIMENSION_FORMATTER.format(inputImage.width)} × {DIMENSION_FORMATTER.format(inputImage.height)}
+              {DIMENSION_FORMATTER.format(input.width)} × {DIMENSION_FORMATTER.format(input.height)}
             </DataList.ItemValue>
           </DataList.Item>
           <DataList.Item>
@@ -383,6 +386,7 @@ const UpscaleOutputPreflight = memo(
     previous.model?.base === next.model?.base &&
     previous.model?.variant === next.model?.variant &&
     getSpandrelNativeScale(previous.upscaleModel) === getSpandrelNativeScale(next.upscaleModel) &&
+    previous.inputVideo === next.inputVideo &&
     areInputImagesEquivalent(previous.inputImage, next.inputImage)
 );
 
@@ -439,7 +443,12 @@ const getFieldErrors = (t: (key: string) => string, values: UpscaleWidgetValues,
     UPSCALE_CREATIVITY_MIN,
     UPSCALE_CREATIVITY_MAX
   ),
-  scale: getRangeError(t('widgets.upscale.scale'), values.scale, UPSCALE_SCALE_MIN, UPSCALE_SCALE_MAX),
+  scale: getRangeError(
+    t('widgets.upscale.scale'),
+    values.scale,
+    values.inputVideo ? 1.5 : UPSCALE_SCALE_MIN,
+    values.inputVideo ? 4 : UPSCALE_SCALE_MAX
+  ),
   seed: getRangeError(t('widgets.upscale.seed'), values.seed, 0, SEED_MAX),
   steps: getRangeError(t('widgets.upscale.steps'), values.steps, upscaleMinSteps(values.model), 1000),
   structure: getRangeError(
@@ -630,7 +639,6 @@ export const UpscaleWidgetView = ({ instance }: { instance?: { id: string } }) =
       cfgScale: (cfgScale: number) => patch({ cfgScale }),
       clipSkip: (clipSkip: number) => patch({ clipSkip }),
       creativity: (creativity: number) => patch({ creativity }),
-      inputImage: (inputImage: UpscaleWidgetValues['inputImage']) => patch({ inputImage }),
       mode: (mode: string) => {
         if (mode === 'refine' || mode === 'model-only') {
           patch({ mode });
@@ -740,10 +748,11 @@ export const UpscaleWidgetView = ({ instance }: { instance?: { id: string } }) =
         sectionId={UPSCALE_SECTION_IDS.source}
       >
         <Stack gap="2.5">
-          <UpscaleImageField inputImage={values.inputImage} onChange={set.inputImage} />
+          <UpscaleImageField inputImage={values.inputImage} inputVideo={values.inputVideo} onChange={patch} />
           <UpscaleOutputPreflight
             capabilitiesRevision={capabilitiesRevision}
             inputImage={values.inputImage}
+            inputVideo={values.inputVideo}
             mode={values.mode}
             model={values.model}
             scale={values.scale}
@@ -785,9 +794,9 @@ export const UpscaleWidgetView = ({ instance }: { instance?: { id: string } }) =
             helpText={t('widgets.upscale.scaleHelp')}
             hint="upscaleScale"
             label={t('widgets.upscale.scale')}
-            marks={SCALE_MARKS}
-            max={UPSCALE_SCALE_MAX}
-            min={UPSCALE_SCALE_MIN}
+            marks={values.inputVideo ? VIDEO_SCALE_MARKS : SCALE_MARKS}
+            max={values.inputVideo ? 4 : UPSCALE_SCALE_MAX}
+            min={values.inputVideo ? 1.5 : UPSCALE_SCALE_MIN}
             step={0.5}
             value={values.scale}
             onChange={set.scale}
@@ -1096,14 +1105,20 @@ export const UpscaleWidgetView = ({ instance }: { instance?: { id: string } }) =
     <GenerationSectionPanel id={instance?.id}>
       <Stack gap={0} minW={0}>
         <Box px="2" pt="3" pb="3">
-          <Field helpText={t('widgets.upscale.modeHelp')} label={t('widgets.upscale.mode')}>
-            <SegmentedControl
-              ariaLabel={t('widgets.upscale.mode')}
-              options={modeOptions}
-              value={values.mode}
-              onChange={set.mode}
-            />
-          </Field>
+          {values.inputVideo ? (
+            <Text color="fg.muted" fontSize="sm">
+              {t('widgets.upscale.videoMode')}
+            </Text>
+          ) : (
+            <Field helpText={t('widgets.upscale.modeHelp')} label={t('widgets.upscale.mode')}>
+              <SegmentedControl
+                ariaLabel={t('widgets.upscale.mode')}
+                options={modeOptions}
+                value={values.mode}
+                onChange={set.mode}
+              />
+            </Field>
+          )}
         </Box>
         <CapabilitiesGate isReady={hasCapabilities || !isRefine} labels={gateLabels}>
           <GenerationSectionIssuesProvider issueSections={issueSections}>{form}</GenerationSectionIssuesProvider>

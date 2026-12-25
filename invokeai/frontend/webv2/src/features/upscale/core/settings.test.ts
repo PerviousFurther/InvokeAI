@@ -439,6 +439,14 @@ describe('upscale model-only mode', () => {
     expect(normalizeUpscaleWidgetValues({ mode: 'model-only' })?.mode).toBe('model-only');
   });
 
+  it('accepts video factors that can be recalled by the Video panel', () => {
+    const video = modelOnly({ inputImage: null, inputVideo: { height: 360, width: 640, video_name: 'clip.mp4' } });
+    for (const scale of [1.5, 2, 2.5, 3, 3.5, 4]) {
+      expect(getUpscaleValidationReasons({ ...video, scale })).toEqual([]);
+    }
+    expect(getUpscaleValidationReasons({ ...video, scale: 3.25 })).toEqual([expect.stringContaining('0.5×')]);
+  });
+
   it('is ready with an image and an upscaler alone, even before the served table loads', () => {
     resetArchitectureCapabilities();
 

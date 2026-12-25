@@ -6,7 +6,7 @@ lastUpdated: 2026-12-17
 
 import WorkbenchLayout from '@components/WorkbenchLayout.astro';
 
-Invoke's main window, the **workbench**, is built from panels that you can arrange to suit the job in front of you. Put the tools you use together side by side, move the gallery to whichever side you prefer, float the Preview over the canvas, and save the result as a **layout preset** so you can return to it with one click.
+Invoke's main window, the **workbench**, is built from panels that you can arrange to suit the job in front of you. Put the tools you use together side by side, move the gallery to whichever side you prefer, float the Preview over the canvas, and save the result as a **layout preset** so you can return to it.
 
 ## The parts of the workbench
 
@@ -20,10 +20,10 @@ Hover over a numbered circle, or tap it on a touchscreen, for a short descriptio
 
 | | Part | What it does |
 | --- | --- | --- |
-| 1 | **App menu** | Links to the Launchpad, **Settings** and the command palette, then the **Manage** group (Projects, Models, Nodes, Fonts, Users, Queue and **Widgets…**) and help. Models, Nodes and Users appear only to accounts that can manage them. The search button beside the project switcher also opens the command palette. |
+| 1 | **App menu** | Links to the Launchpad, **Settings** and the command palette, then the **Manage** group (Projects, Models, Nodes, Fonts, Users, Layout presets, Queue and **Widgets…**) and help. Models, Nodes and Users appear only to accounts that can manage them. The search button beside the project switcher also opens the command palette. |
 | 2 | **Project switcher** | Shows the active project and switches between projects. See [Working with Projects](/users-guide/projects/introduction/). |
-| 3 | **Layout preset tabs** | One tab per saved layout. A dot on a tab's icon means that layout has unsaved changes in this project; the active tab's arrow opens the preset menu. When there are more tabs than fit, the row fades at its edge and an arrow scrolls to the rest. |
-| 4 | **Save as new preset** | Saves the current arrangement as a new preset. |
+| 3 | **Command palette** | Search for commands and settings. |
+| 4 | **Queue** | Check progress and open the queue. |
 | 5 | **Invoke controls** | The number of iterations and the **Invoke** button. Its card, shown on hover, sets the route: where the settings come from and where results go. See [When Invoke is blocked](#when-invoke-is-blocked). |
 | 6 | **Rails** | A strip of icons down each edge of the window, one icon per panel placed on that side. |
 | 7 | **Rail menu (…)** | Adds panels to a rail or removes them. **Widgets…** at its foot lists every panel. |
@@ -160,7 +160,7 @@ Layout undo only moves panels, windows and routing back. What you typed or set i
 
 ## Layout presets
 
-A **layout preset** is a saved arrangement of panels. The tabs in the middle of the top bar switch between them, so you can move from generating to canvas editing to building workflows without rearranging anything by hand.
+A **layout preset** saves an arrangement of panels. Open the app menu and choose **Layout presets**. Your custom layouts come first, followed by the built-in ones.
 
 ### Built-in presets
 
@@ -179,52 +179,43 @@ New projects open with Compose unless you choose a different starting point when
 
 ### Switching presets
 
-Click a preset's tab, or press <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>Alt</kbd>+<kbd>4</kbd> for the built-in presets. Switching changes only the arrangement: every panel keeps its contents, so a half-written prompt or a scrolled gallery is exactly as you left it. A short notice confirms the switch with **Undo**, and says so when the switch changed what **Invoke** runs or where results go.
+Choose a preset from the menu, or press <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>Alt</kbd>+<kbd>4</kbd> for the built-in presets. Switching changes only the arrangement: every panel keeps its contents, so a half-written prompt or a scrolled gallery is exactly as you left it. A short notice confirms the switch with **Undo**, and says so when the switch changed what **Invoke** runs or where results go.
 
-When the window is narrow, the tabs show only their icons. Hover over one to see its name.
+A check marks the active preset. A dot marks a layout with unsaved changes in this project.
 
 ### Changing a preset
 
-Once you move, add or remove panels, the active preset's tab shows a dot on its icon to say the layout no longer matches the saved preset; hover over or focus the tab to see **Unsaved layout changes**. Nothing is lost if you switch away: each preset keeps the arrangement you left it in, floating windows included, and switching back brings that arrangement back, so several presets can have unsaved changes at once. These working arrangements belong to the project and are saved with it; other projects open each preset as it was saved.
+Switching back restores the arrangement you left in this project, including floating windows. Other projects use the saved layout.
 
-Click the arrow on the active tab, or right-click any tab, to open the preset menu:
-
-- **Save changes** stores the preset's arrangement in the preset, so it opens that way from now on. On a tab that isn't active, it saves the arrangement that preset was left in without switching to it.
-- **Revert layout to saved preset** puts the panels back as the preset saved them. Choosing the active preset again with its shortcut (<kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>Alt</kbd>+<kbd>4</kbd>) or from the command palette does the same. On a tab that isn't active, it forgets that preset's unsaved arrangement. Either way, **Undo** in the notice, or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd>, brings the arrangement back.
-- **Edit preset…** changes the preset's name, icon and default routing.
-- **Delete preset…** removes a preset you created.
-- **Manage presets** opens the list of all presets.
-- On a tab that isn't active, **Switch to this layout** switches to it.
+For the active layout, open **Layout presets** and choose **Save changes** or **Revert layout to saved preset**. You can undo a revert from the notice.
 
 You can also save changes to the built-in presets. Your version replaces the original for your account only, and you can restore the original at any time from **Manage presets**.
 
 ### Creating your own preset
 
 1. Arrange the panels the way you like them.
-2. Click the **+** button to the right of the preset tabs (**Save this layout as a new preset**).
-3. In **Save as new preset**, enter a **Preset name** and choose an **Icon** for its tab.
+2. In the app menu, choose **Layout presets** → **Save this layout as a new preset**.
+3. In **Save as new preset**, enter a **Preset name** and choose an **Icon**.
 4. Choose the **Default source**, the panel **Invoke** reads its settings from (such as Generate or Workflow), and the **Default destination**, **Canvas** or **Gallery**.
 5. Click **Save preset**.
 
-The new preset captures the whole arrangement, including floating windows and their positions. It becomes the active preset and gets a tab at the end of the row; the preset you started from keeps its saved arrangement.
+Your new preset becomes active and includes floating windows and their positions.
 
 ### Managing presets
 
-**Manage presets** lists every preset in tab order. From there you can:
+Open **Layout presets** → **Manage presets** to make these changes.
 
-- drag presets by their grip to change the order of the tabs;
+- Drag a grip to change the order within a menu group.
 - click the pencil to edit a preset's name, icon and routing;
 - restore a built-in preset you have changed to its original arrangement. Changed built-ins are marked with a dot;
 - delete presets you created. Built-in presets can't be deleted.
-
-You can also reorder tabs by dragging them in the top bar. With the keyboard, focus a tab, press <kbd>Space</kbd>, move it with the arrow keys, and press <kbd>Space</kbd> again to drop it.
 
 Deleting a preset only removes the saved preset. Projects that were using it keep their current arrangement.
 
 ## What is saved where
 
 - **The current arrangement belongs to the project.** Each project remembers its own panels, sizes, center view and floating windows, so switching projects also switches layouts. See [Working with Projects](/users-guide/projects/introduction/).
-- **Presets belong to your account.** Custom presets, changes to built-in presets and the order of the tabs are available in all of your projects. With [multiple users](/configuration/multi-user-mode/user-guide/), each person has their own presets.
+- **Presets belong to your account.** Custom presets, changes to built-in presets and the preset order are available in all of your projects. With [multiple users](/configuration/multi-user-mode/user-guide/), each person has their own presets.
 
 To start over, choose **Revert layout to saved preset** in the command palette, or **Reset layout** under **Data & workspace** in Settings. Both put the current project's panels back as the active preset saved them, and the notice that follows offers **Undo**. This is different from **Restore built-in** in **Manage presets**, which resets a built-in *preset itself* to the version Invoke ships with.
 

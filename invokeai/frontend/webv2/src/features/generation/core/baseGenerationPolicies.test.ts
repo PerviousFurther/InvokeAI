@@ -34,6 +34,7 @@ import {
   getGenerationDimensions,
   getGuidanceBoundReason,
   getGuidanceSliderMax,
+  getGenerationModelAvailabilityIssues,
   getGenerationModelAvailabilityReasons,
   getGenerationUiPolicy,
   getGenerationValidationIssues,
@@ -1412,6 +1413,166 @@ describe('FLUX.3 policies', () => {
     expect(getGenerationValidationReasons(klein, createSettings(klein))).toEqual([]);
     expect(getGenerationValidationReasons(klein, createSettings(klein, { cfgScale: 2 }))).toContain(KLEIN_CFG_REASON);
     expect(getGenerationValidationReasons(kleinBase, createSettings(kleinBase, { cfgScale: 3.5 }))).toEqual([]);
+  });
+});
+
+describe('MOSS-Image detail pass availability', () => {
+  const moss = createModel('moss-image', { format: 'diffusers' });
+  const externalModel = createModel('sdxl', { format: 'diffusers', hash: 'weights' });
+  const pass = {
+    detector: 'face',
+    target: 'face',
+    resolution: 512,
+    strength: 0.4,
+    confidence: 0.3,
+    padding: 32,
+    maxDetections: 2,
+    isEnabled: true,
+    detailPrompt: '',
+  } as const;
+  const issues = (selected?: MainModelConfig, models: MainModelConfig[] = [], isEnabled = true, model = moss) =>
+    getGenerateInvocationIssues(
+      { ...createSettings(model, { adetailer: [{ ...pass, externalModel: selected, isEnabled }] }), model },
+      { models: [model, ...models] }
+    ).filter(({ target }) => target.section === 'generateDetail');
+
+  it('keeps offline compilation available while external submissions wait for the catalog', () => {
+    const settings = { ...createSettings(moss, { adetailer: [{ ...pass, externalModel }] }), model: moss };
+    expect(getGenerationValidationReasons(moss, settings)).toEqual([]);
+    expect(getGenerateInvocationIssues(settings)).toMatchObject([
+      { messageKey: 'widgets.generate.issues.detailerModel' },
+    ]);
+    expect(getGenerateInvocationIssues({ ...settings, adetailer: [pass] })).toEqual([]);
+    expect(
+      getGenerateInvocationIssues({ ...settings, adetailer: [{ ...pass, externalModel, isEnabled: false }] })
+    ).toEqual([]);
+  });
+
+  it('uses native weights by default and checks only active MOSS overrides', () => {
+    expect(issues()).toEqual([]);
+    expect(issues(externalModel, [externalModel])).toEqual([]);
+    expect(issues(externalModel, [], false)).toEqual([]);
+    expect(issues(externalModel, [], true, createModel('sd-1'))).toHaveLength(1);
+    expect(issues(externalModel)).toHaveLength(1);
+    expect(issues(externalModel, [{ ...externalModel, is_missing: true }])).toHaveLength(1);
+    expect(issues(externalModel, [{ ...externalModel, hash: 'other' }])).toHaveLength(1);
+  });
+
+  it.each([{ format: 'checkpoint' }, { base: 'sdxl-refiner' }, { components_only: true }, { variant: 'depth' }])(
+    'blocks an incompatible detail pass even with an installed record %j',
+    (override) => {
+      const incompatible = { ...externalModel, ...override };
+      expect(issues(incompatible, [incompatible])).toHaveLength(1);
+    }
+  );
+});
+
+describe('ADetailer model support', () => {
+  const pass = {
+    detector: 'face',
+    target: 'face',
+    resolution: 1024,
+    strength: 0.4,
+    confidence: 0.3,
+    padding: 32,
+    maxDetections: 2,
+    isEnabled: true,
+    detailPrompt: '',
+  } as const;
+  const detailerIssues = (model: GenerateModelConfig, settings: GenerateSettings) =>
+    getGenerationValidationIssues(model, settings).filter(({ id }) => id.startsWith('detailer:'));
+
+  it.each(['sd-1', 'sdxl', 'moss-image', 'flux', 'qwen-image'])('accepts enabled passes on %s', (base) => {
+    const model = createModel(base);
+    expect(detailerIssues(model, createSettings(model, { adetailer: [pass] }))).toEqual([]);
+  });
+
+  it.each(['z-image', 'flux2', 'sd-3'])('reports enabled passes on %s with a fix that turns them off', (base) => {
+    const model = createModel(base);
+    const settings = createSettings(model, { adetailer: [pass, { ...pass, detector: 'hand' }] });
+    const [unsupported, ...rest] = detailerIssues(model, settings);
+
+    expect(rest).toEqual([]);
+    expect(unsupported).toMatchObject({
+      id: 'detailer:unsupported',
+      messageKey: 'widgets.generate.issues.detailerUnsupported',
+      messageValues: { name: model.name },
+      target: { section: 'model' },
+      fix: { kind: 'turnOffDetailer' },
+    });
+    const fixed = { ...settings, ...getGenerationIssueFixPatch(settings, unsupported!.fix!) };
+    expect(fixed.adetailer?.map(({ isEnabled }) => isEnabled)).toEqual([false, false]);
+    expect(detailerIssues(model, fixed)).toEqual([]);
+  });
+
+  it('accepts a pick of another family that runs on its own components, on any detailer base', () => {
+    const flux = createModel('flux');
+    const picks = [
+      createModel('sdxl', { format: 'diffusers', key: 'sdxl-detail' }),
+      createModel('qwen-image', { format: 'diffusers', key: 'qwen-detail' }),
+      createModel('moss-image', { format: 'diffusers', key: 'moss-detail' }),
+    ];
+    for (const externalModel of picks) {
+      const settings = createSettings(flux, { adetailer: [{ ...pass, externalModel }] });
+      expect(detailerIssues(flux, settings), externalModel.base).toEqual([]);
+      expect(
+        getGenerationModelAvailabilityIssues(flux, settings, [flux, externalModel]).filter(({ id }) =>
+          id.startsWith('detailer:')
+        ),
+        externalModel.base
+      ).toEqual([]);
+    }
+  });
+
+  it('refuses a pick that needs component picks, or that is no longer installed, on a non-MOSS base', () => {
+    const qwen = createModel('qwen-image', { format: 'diffusers' });
+    // FLUX Diffusers reads standalone T5, CLIP and VAE picks, which a detail pass does not have.
+    const fluxDetail = createModel('flux', { format: 'diffusers', key: 'flux-detail' });
+    const sdxlDetail = createModel('sdxl', { format: 'diffusers', key: 'sdxl-detail', hash: 'weights' });
+    const withPick = (externalModel: MainModelConfig) =>
+      createSettings(qwen, { adetailer: [{ ...pass, externalModel }] });
+
+    expect(detailerIssues(qwen, withPick(fluxDetail))).toMatchObject([
+      { id: 'detailer:model:0', messageKey: 'widgets.generate.issues.detailerModel' },
+    ]);
+    const availability = (models: MainModelConfig[]) =>
+      getGenerationModelAvailabilityIssues(qwen, withPick(sdxlDetail), [qwen, ...models]).filter(({ id }) =>
+        id.startsWith('detailer:')
+      );
+    expect(availability([sdxlDetail])).toEqual([]);
+    expect(availability([])).toMatchObject([{ id: 'detailer:model:0' }]);
+    expect(availability([{ ...sdxlDetail, hash: 'other' }])).toMatchObject([{ id: 'detailer:model:0' }]);
+  });
+
+  it('reports passes an external generator would skip', () => {
+    const external: GenerateModelConfig = {
+      base: 'external',
+      capabilities: { modes: ['txt2img'] },
+      format: 'external_api',
+      key: 'external-model',
+      name: 'External Model',
+      provider_id: 'openai',
+      type: 'external_image_generator',
+    };
+    expect(detailerIssues(external, createSettings(external, { adetailer: [pass] }))).toMatchObject([
+      { id: 'detailer:unsupported' },
+    ]);
+  });
+
+  it('reports passes that would cut into a Layer Diffusion transparency, only while both are on', () => {
+    const sdxl = createModel('sdxl');
+    const layered = createSettings(sdxl, { adetailer: [pass], layerDiffusionEnabled: true });
+
+    expect(detailerIssues(sdxl, layered)).toMatchObject([
+      {
+        id: 'detailer:layerDiffusion',
+        messageKey: 'widgets.generate.issues.detailerLayerDiffusion',
+        target: { section: 'generateDetail' },
+        fix: { kind: 'turnOffDetailer' },
+      },
+    ]);
+    expect(detailerIssues(sdxl, { ...layered, adetailer: [{ ...pass, isEnabled: false }] })).toEqual([]);
+    expect(detailerIssues(sdxl, { ...layered, layerDiffusionEnabled: false })).toEqual([]);
   });
 });
 

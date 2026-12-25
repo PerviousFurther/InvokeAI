@@ -279,3 +279,12 @@ def test_every_flux3_transformer_only_starter_pulls_the_vae_and_the_encoder() ->
         dependencies = model.dependencies or []
         assert {dep.type for dep in dependencies} == {ModelType.VAE, ModelType.Qwen3VLEncoder}, model.name
         assert all(dep.source in starter_sources for dep in dependencies), model.name
+
+
+def test_upscaler_bundle_covers_all_spandrel_starters_once() -> None:
+    models = STARTER_BUNDLES["upscalers"].models
+    expected = {m.source for m in STARTER_MODELS if m.type is ModelType.SpandrelImageToImage}
+    assert {m.source for m in models} == expected
+    assert len(models) == len(expected)
+    assert any("ESRGAN_SRx4" in source for source in expected)
+    assert any("animevideov3" in source for source in expected)

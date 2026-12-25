@@ -1,5 +1,3 @@
-import type { DonationMenuItemProps } from '@workbench/shell/DonationMenuItem';
-
 import { Badge, Box, chakra, HStack, Icon, Menu, Portal } from '@chakra-ui/react';
 import { useCapabilities } from '@features/identity';
 import { getQueueSummary } from '@features/queue/contracts';
@@ -7,13 +5,13 @@ import { APP_VERSION, DOCS_URL } from '@platform/runtime/appMetadata';
 import { IconButton } from '@platform/ui/Button';
 import { InvokeMark } from '@platform/ui/InvokeMark';
 import { MenuContent, MenuHeadingGroup } from '@platform/ui/Menu';
-import { Tooltip } from '@platform/ui/Tooltip';
+import { Tooltip, useTooltipTriggerIds } from '@platform/ui/Tooltip';
 import { DiscordIcon, LightbulbFilamentIcon } from '@platform/ui/VendoredIcon';
-import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { OPEN_COMMAND_PALETTE_HOTKEY } from '@workbench/hotkeys/catalog';
 import { ShortcutKeycaps } from '@workbench/hotkeys/keyGlyphs';
 import { useShortcutBinding } from '@workbench/hotkeys/useShortcutBinding';
+import { DonationMenuItem, usePrefetchDonationMenuItem } from '@workbench/launchpad/HelpMenu';
 import { openCommandPaletteFrom } from '@workbench/palette/paletteStore';
 import { openWorkbenchSettings } from '@workbench/settings/settingsDialogStore';
 import { openWhatsNew } from '@workbench/shell/whatsNewStore';
@@ -33,22 +31,27 @@ import {
   TypeIcon,
   UsersIcon,
 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useRef, useState, type ComponentType, type ElementType } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState, type ElementType } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LayoutPresetMenu, SaveLayoutPresetDialog } from './LayoutPresetStrip';
+import { PHONE_MEDIA } from './topbarBreakpoints';
 import { TopbarMenuChevron } from './TopbarMenuChevron';
 
 const Training = lazy(() => import('./Training').then((module) => ({ default: module.Training })));
+const APP_MENU_CSS = { pe: '1.5', [PHONE_MEDIA]: { pe: '0' } } as const;
 const MENU_POSITIONING = { placement: 'bottom-start' } as const;
 const DISCORD_URL = 'https://discord.gg/ZmtBAhwWhy';
-// Loaded on trigger hover or focus, so neither the chunk nor its request is part of route startup.
-const loadDonationMenuItem = () => import('@workbench/shell/DonationMenuItem');
 
 export const AppMenu = () => {
   const { t } = useTranslation();
   const { canManageModels, canManageNodes, canManageUsers } = useCapabilities();
+  const triggerIds = useTooltipTriggerIds();
   const navigate = useNavigate();
   const projectId = useActiveProjectId();
+  const [savingProject, setSavingProject] = useState<string | null>(null);
+  const openSaveAs = useCallback(() => setSavingProject(projectId), [projectId]);
+  const closeSaveAs = useCallback(() => setSavingProject(null), []);
   const openWorkbenchWidget = useOpenWorkbenchWidget();
   const queuedCount = useActiveProjectSelector((project) => getQueueSummary(project.queue.items).total);
 
@@ -80,45 +83,27 @@ export const AppMenu = () => {
   const openSettings = useCallback(() => openWorkbenchSettings(undefined, triggerRef.current ?? undefined), []);
   const openPalette = useCallback(() => openCommandPaletteFrom(triggerRef.current), []);
   const openWidgets = useCallback(() => openWidgetsDialogFrom(getTrigger), [getTrigger]);
-  const queryClient = useQueryClient();
-  // Rendered only once loaded: a lazy() boundary would suspend on open and React delays its reveal, shifting rows.
-  const [DonationMenuItem, setDonationMenuItem] = useState<ComponentType<DonationMenuItemProps> | null>(null);
-  const preloadDonationMenuItem = useCallback(() => {
-    void loadDonationMenuItem().then(
-      (module) => {
-        setDonationMenuItem(() => module.DonationMenuItem);
-        return module.prefetchDonationMenuItem(queryClient);
-      },
-      () => undefined
-    );
-  }, [queryClient]);
-  // Assistive technology can activate the trigger with a bare click, without hovering or focusing it first.
-  const handleOpenChange = useCallback(
-    ({ open }: { open: boolean }) => {
-      if (open) {
-        preloadDonationMenuItem();
-      }
-    },
-    [preloadDonationMenuItem]
-  );
+  const preloadDonationMenuItem = usePrefetchDonationMenuItem();
 
   return (
     <>
-      <Menu.Root lazyMount positioning={MENU_POSITIONING} onOpenChange={handleOpenChange}>
-        <Menu.Trigger asChild>
-          <IconButton
-            ref={triggerRef}
-            aria-label={t('topbar.appMenu.open')}
-            className="group"
-            pe="1.5"
-            size="lg"
-            variant="ghost"
-            onFocus={preloadDonationMenuItem}
-            onPointerEnter={preloadDonationMenuItem}
-          >
-            <AppMenuGlyph />
-          </IconButton>
-        </Menu.Trigger>
+      <Menu.Root ids={triggerIds} lazyMount positioning={MENU_POSITIONING}>
+        <Tooltip content={t('topbar.appMenu.open')} ids={triggerIds}>
+          <Menu.Trigger asChild>
+            <IconButton
+              ref={triggerRef}
+              aria-label={t('topbar.appMenu.open')}
+              className="group"
+              css={APP_MENU_CSS}
+              size="lg"
+              variant="ghost"
+              onFocus={preloadDonationMenuItem}
+              onPointerEnter={preloadDonationMenuItem}
+            >
+              <AppMenuGlyph />
+            </IconButton>
+          </Menu.Trigger>
+        </Tooltip>
         <Portal>
           <Menu.Positioner>
             <MenuContent minW="15rem">
@@ -186,12 +171,13 @@ export const AppMenu = () => {
                     </Badge>
                   ) : null}
                 </Menu.Item>
+                <LayoutPresetMenu onSaveAs={openSaveAs} />
                 <Menu.Item value="widgets" onClick={openWidgets}>
                   <Icon as={LayoutGridIcon} boxSize="3.5" />
                   <Menu.ItemText>{t('shell.widgets.menuItem')}</Menu.ItemText>
                 </Menu.Item>
               </Menu.ItemGroup>
-              {DonationMenuItem ? <DonationMenuItem separated /> : null}
+              <DonationMenuItem separated />
               <Menu.Separator />
               <HStack gap="0.5" px="0" py="0">
                 <AppMenuAction
@@ -217,6 +203,7 @@ export const AppMenu = () => {
           <Training open={training === 'open'} onClose={closeTraining} returnFocus={getTrigger} />
         </Suspense>
       ) : null}
+      <SaveLayoutPresetDialog key={projectId} open={savingProject === projectId} onClose={closeSaveAs} />
     </>
   );
 };

@@ -256,15 +256,15 @@ API-Antworten (JSON, HTML, JS, CSS, SVG) werden vor dem Senden mit gzip komprimi
 Die Komprimierung läuft in der Event-Loop des Servers, was bedeutet, dass sie für ihre Dauer _alles andere_ blockiert: Solange sie läuft, wird keine andere Anfrage bedient und kein Fortschrittsereignis zugestellt. Die Einstellung `http_compression_level` steuert diesen Kompromiss:
 
 ```yaml
-http_compression_level: 9 # default value
+http_compression_level: 1 # default value
 ```
 
 | Wert    | Verhalten                                                                                 |
 | ------- | ----------------------------------------------------------------------------------------- |
 | `0`     | Keine Komprimierung. Antworten werden unverändert gesendet, und die Komprimierungs-Middleware wird nicht installiert. |
-| `1`     | Schnellste Komprimierung, etwas größere Ausgabe.                                          |
+| `1`     | Schnellste Komprimierung, etwas größere Ausgabe. Das ist der Standard. |
 | `2`–`8` | Zunehmend langsamer, geringfügig kleiner.                                                 |
-| `9`     | Kleinste Ausgabe, mit Abstand am langsamsten. Das ist der Standard.                       |
+| `9`     | Kleinste Ausgabe, mit Abstand am langsamsten.                                             |
 
 Die Einstellung kann auch über die Umgebungsvariable `INVOKEAI_HTTP_COMPRESSION_LEVEL` angegeben werden.
 
@@ -272,11 +272,11 @@ Wenn die Oberfläche beim Durchsuchen einer großen Bibliothek träge wirkt, ist
 
 | Stufe |    Zeit |       Ausgabe |
 | ----- | ------: | ------------: |
-| `1`   | 16,4 ms | 6,1 % der Eingabe |
+| `1`   | 16,4 ms | 6,1 % der Eingabe Das ist der Standard. |
 | `6`   | 36,1 ms | 5,9 % der Eingabe |
 | `9`   | 90,2 ms | 5,7 % der Eingabe |
 
-Stufe 9 verbraucht das 5,5-Fache an Event-Loop-Zeit, um 0,4 Prozentpunkte Bandbreite zu sparen. Bei einer lokal bereitgestellten Installation ist die Bandbreite kostenlos, die Blockierung aber nicht, daher ist `http_compression_level: 1` dort meist die bessere Einstellung — der Standard bleibt nur deshalb bei `9`, damit ein Upgrade nicht stillschweigend das Verhalten einer Installation ändert.
+Stufe 9 verbraucht das 5,5-Fache an Event-Loop-Zeit, um 0,4 Prozentpunkte Bandbreite zu sparen.
 
 :::tip[Hinter einem Reverse Proxy]
 Wenn Sie InvokeAI über nginx, Caddy oder Ähnliches bereitstellen, setzen Sie `http_compression_level: 0` und überlassen Sie die Komprimierung dem Proxy. Der Proxy erledigt das in seinem eigenen Prozess statt in der Event-Loop von InvokeAI und vermeidet, dieselben Bytes zweimal zu komprimieren.

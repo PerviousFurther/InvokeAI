@@ -19,6 +19,7 @@ export {
   getRecordedComponents,
   getRecordedVaePrecision,
   hasDistinctWanLowNoiseWeight,
+  renameNode,
   toGraphContract,
   toMetadataLora,
   toModelIdentifier,
@@ -51,4 +52,4 @@ export {
   type RegionalLayoutKind,
   type RegionalReferenceImageInput,
 } from './core/canvas/addRegionalGuidance';
-export type { ControlLayerGraphInput } from './core/canvas/addControlLayers';
+export type { ControlLayerGraphInput } from './core/types';

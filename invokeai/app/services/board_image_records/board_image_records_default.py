@@ -14,8 +14,10 @@ class BoardImageRecordStorage(BoardImageRecordStorageBase):
         self,
         board_id: str,
         image_name: str,
-    ) -> None:
-        self._queries.board_images.add(board_id, image_name)
+        *,
+        only_unassigned: bool = False,
+    ) -> bool:
+        return self._queries.board_images.add(board_id, image_name, only_unassigned=only_unassigned)
 
     def remove_image_from_board(
         self,

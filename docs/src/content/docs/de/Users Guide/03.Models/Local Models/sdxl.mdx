@@ -127,6 +127,9 @@ und Bilder zu erweitern. Unter den Starter-Modellen gibt es kein SDXL-Inpainting
 
 ## LoRAs und Embeddings
 
+- Für **transparente PNGs** installiere `layer_xl_transparent_attn.safetensors` oder `layer_xl_transparent_conv.safetensors` von [LayerDiffuse v1](https://huggingface.co/LayerDiffusion/layerdiffusion-v1). Aktiviere den Adapter als LoRA unter **Guidance**, deaktiviere PiD und den SDXL Refiner und aktiviere **Layer Diffusion · RGBA**. Beim ersten Durchlauf wird der Transparenzdecoder heruntergeladen. Für normale Bilder deaktiviere sowohl die LoRA als auch die Transparenz. Verwende die Transparenzdekodierung auf der Canvas nur für Text-zu-Bild oder Bild-zu-Bild. Inpainting und Outpainting ersetzen den erzeugten Alphakanal.
+- Unter **Generate → ControlNet** kannst du ein Steuerbild auswählen, hochladen oder aus der Galerie ziehen. Canny und Depth speichern ihre Karten in der Galerie. Gewicht und Schrittbereich lassen sich pro Adapter einstellen.
+- **ADetailer** verfeinert erkannte Bereiche in Generate und Canvas mit SD 1.5 und SDXL. Wähle Gesichter oder Hände oder beschreibe ein Objekt für Grounding DINO und SAM 2. Die Detektoren werden beim ersten Einsatz heruntergeladen. Bis zu drei Durchgänge bearbeiten jeweils bis zu vier Bereiche nach Konfidenz. Ohne Treffer bleibt das Bild unverändert. Transparente Ausgaben überspringen diese Durchgänge.
 - **LoRAs** für SDXL, einschließlich LyCORIS-Varianten, werden unterstützt. Fügen Sie sie im LoRA-Abschnitt des
   Generate-Panels hinzu. LoRAs, die für eine andere Modellfamilie erstellt wurden, werden nicht angewendet.
 - **Textual-Inversion-Embeddings** für SDXL werden in positiven und negativen Prompts unterstützt. Geben Sie `<`

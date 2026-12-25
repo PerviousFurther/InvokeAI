@@ -195,7 +195,15 @@ export const WorkbenchShell = () => {
   ) {
     setLastLayout({ projectId, presetId, leftRegion, rightRegion, shellLayout });
     if (lastLayout.projectId !== projectId) {
+      setCompactDrawerSide(null);
       setPreferredSide('left');
+    } else if (
+      isCompactLayout &&
+      presetChanged &&
+      lastLayout.leftRegion.activeInstanceId !== leftRegion.activeInstanceId &&
+      isLeftPanelShown
+    ) {
+      setCompactDrawerSide('left');
     } else if (shellLayout === 'single') {
       if (presetChanged) {
         setPreferredSide('left');

@@ -6,7 +6,13 @@ import { chromium, firefox, webkit } from 'playwright';
 import { expect } from 'playwright/test';
 
 import { isExpectedDocumentUnload, isQueueReadRequest } from './browser-smoke-expectations.mjs';
-import { observeBrowserDiagnostics, waitForRenderedMedia, runSustainedWorkload } from './browser-validation.mjs';
+import {
+  openLayoutPresets,
+  layoutPresetItem,
+  observeBrowserDiagnostics,
+  waitForRenderedMedia,
+  runSustainedWorkload,
+} from './browser-validation.mjs';
 import { fixturePng } from './mock-media.mjs';
 import { executeProjectFileJourney } from './run-project-file-journey.mjs';
 
@@ -221,16 +227,12 @@ for (const [engine, type] of Object.entries({ chromium, firefox, webkit })) {
             });
             report.heldFieldRecovery = 'passed';
             // Canvas and layer thumbnails must contain fixture colour, in all three engines.
-            await page
-              .getByRole('tablist', { exact: true, name: 'Layout preset' })
-              .getByRole('tab', { name: /^Edit(, unsaved changes)?$/ })
-              .click();
+            await openLayoutPresets(page);
+            await layoutPresetItem(page, 'Edit').click();
             await waitForRenderedMedia(page, { canvas: true });
             report.canvasPainting = 'passed';
-            await page
-              .getByRole('tablist', { exact: true, name: 'Layout preset' })
-              .getByRole('tab', { name: /^Compose(, unsaved changes)?$/ })
-              .click();
+            await openLayoutPresets(page);
+            await layoutPresetItem(page, 'Compose').click();
             // Hold native exit delivery after the browser finishes its animation: presence still owns the popup.
             await page.getByRole('button', { exact: true, name: 'Gallery settings' }).evaluate((trigger) => {
               const removeChild = Node.prototype.removeChild;

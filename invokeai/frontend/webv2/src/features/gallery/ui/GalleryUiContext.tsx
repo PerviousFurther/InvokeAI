@@ -26,6 +26,7 @@ import {
 } from 'react';
 
 export interface GalleryItemActions {
+  copyImage(image: GalleryImage): Promise<void>;
   /**
    * `returnFocus` is resolved on close: the deletion can remove the opener. `targetsOffScreen` makes the deletion ask
    * even with routine confirmations off, as any multi-item deletion does.
@@ -122,7 +123,13 @@ export interface GalleryWidgetRuntime {
     register(command: { handler: () => unknown; id: string; title: string }): () => void;
   };
   hotkeys: {
-    register(hotkey: { commandId: string; defaultKeys: string[]; id: string; title: string }): () => void;
+    register(hotkey: {
+      commandId: string;
+      defaultKeys: string[];
+      id: string;
+      ignoreRepeat?: boolean;
+      title: string;
+    }): () => void;
   };
 }
 
