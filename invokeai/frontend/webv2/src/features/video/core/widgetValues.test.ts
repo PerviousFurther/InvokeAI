@@ -10,9 +10,11 @@ import {
   getVideoModelPolicy,
   getVideoComponentSectionPolicy,
   getVideoModelSelectionResult,
+  getVideoPanelFields,
 } from './videoPolicies';
 import {
   createDefaultVideoWidgetValues,
+  getVideoPanelIssueSections,
   getVideoWidgetValidationReasons,
   resolveVideoSeed,
   syncVideoWidgetValuesWithModels,
@@ -367,13 +369,16 @@ describe('getVideoWidgetValidationReasons', () => {
     const model = wanModel('t2v_a14b');
     const upscaler = { type: 'spandrel_image_to_image', base: 'any', key: 'up', name: 'Super', scale: 2 };
     const values = { ...createDefaultVideoWidgetValues([model]), postUpscaleModel: upscaler };
+    const shown = getVideoPanelFields(model, values);
     for (const models of [[model], [model, { ...upscaler, scale: 1 }], [model, { ...upscaler, is_missing: true }]]) {
       const synced = syncVideoWidgetValuesWithModels(values, models);
       expect(getVideoWidgetValidationReasons(values, models)).toEqual([expect.stringMatching(/video upscaler/i)]);
       expect(getVideoWidgetValidationReasons(synced, models)).toEqual([expect.stringMatching(/video upscaler/i)]);
+      expect(getVideoPanelIssueSections(values, shown, models)).toEqual(['upscale']);
       expect(getVideoWidgetValidationReasons({ ...synced, postUpscaleModel: null }, models)).toEqual([]);
     }
     expect(getVideoWidgetValidationReasons(values, [model, upscaler])).toEqual([]);
+    expect(getVideoPanelIssueSections(values, shown, [model, upscaler])).toEqual([]);
   });
 
   it('passes through settings validation and availability checks', () => {

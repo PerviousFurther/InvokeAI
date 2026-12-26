@@ -14,7 +14,7 @@ import { system } from '@theme/system';
 import { getProjectWidgetValues, getResolvedProjectWidgetValues } from '@workbench/widgetState';
 import { createWorkbenchStore } from '@workbench/workbenchStore';
 import i18next from 'i18next';
-import { act, useSyncExternalStore } from 'react';
+import { act, type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -177,9 +177,22 @@ await i18n.use(initReactI18next).init({
 seedArchitectureCapabilities();
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const generationAdapter = {
-  sectionPreferences: { sectionsOpen: {}, setSectionsOpen: () => undefined },
-} as unknown as GenerationUiAdapter;
+const TestGenerationUiProvider = ({ children }: { children: ReactNode }) => {
+  const [sectionsOpen, setSectionsOpenState] = useState<Record<string, boolean>>({});
+  const adapter = useMemo(
+    () =>
+      ({
+        sectionPreferences: {
+          sectionsOpen,
+          setSectionsOpen: (changes: Readonly<Record<string, boolean>>) =>
+            setSectionsOpenState((current) => ({ ...current, ...changes })),
+        },
+      }) as unknown as GenerationUiAdapter,
+    [sectionsOpen]
+  );
+
+  return <GenerationUiProvider adapter={adapter}>{children}</GenerationUiProvider>;
+};
 
 const SOURCE_VIDEO = {
   endFrame: 72,
@@ -224,11 +237,11 @@ const render = async () => {
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={new QueryClient()}>
           <ChakraProvider value={system}>
-            <GenerationUiProvider adapter={generationAdapter}>
+            <TestGenerationUiProvider>
               <VideoUiAdapterProvider>
                 <VideoWidgetView />
               </VideoUiAdapterProvider>
-            </GenerationUiProvider>
+            </TestGenerationUiProvider>
           </ChakraProvider>
         </QueryClientProvider>
       </I18nextProvider>
@@ -273,7 +286,16 @@ describe('video model switch confirmation', () => {
         postUpscaleModel: model('missing', 'any', 'spandrel_image_to_image', 'Upscaler'),
       })
     );
-    const toggle = [...host.querySelectorAll('label')].find((label) =>
+    const upscaleSection = host.querySelector<HTMLElement>('.generate-section[data-generate-section="video-upscale"]')!;
+    const trigger = upscaleSection.querySelector<HTMLButtonElement>(':scope > [data-part="trigger"]')!;
+    expect(trigger.querySelector('[data-section-issues] > span[aria-hidden]')?.textContent).toBe('1');
+    expect(
+      host.querySelector('.generate-section[data-generate-section="video-dimensions"] [data-section-issues]')
+    ).toBeNull();
+    await act(async () => {
+      await userEvent.click(trigger);
+    });
+    const toggle = [...upscaleSection.querySelectorAll('label')].find((label) =>
       label.textContent?.includes('Upscale after generation')
     );
     expect(toggle?.querySelector('input')?.checked).toBe(true);
@@ -529,11 +551,11 @@ describe('video model field without a model', () => {
         <I18nextProvider i18n={i18n}>
           <QueryClientProvider client={new QueryClient()}>
             <ChakraProvider value={system}>
-              <GenerationUiProvider adapter={generationAdapter}>
+              <TestGenerationUiProvider>
                 <VideoUiAdapterProvider>
                   <VideoWidgetView />
                 </VideoUiAdapterProvider>
-              </GenerationUiProvider>
+              </TestGenerationUiProvider>
             </ChakraProvider>
           </QueryClientProvider>
         </I18nextProvider>
@@ -563,11 +585,11 @@ describe('the dynamic prompts decision on first mount', () => {
         <I18nextProvider i18n={i18n}>
           <QueryClientProvider client={new QueryClient()}>
             <ChakraProvider value={system}>
-              <GenerationUiProvider adapter={generationAdapter}>
+              <TestGenerationUiProvider>
                 <VideoUiAdapterProvider>
                   <VideoWidgetView />
                 </VideoUiAdapterProvider>
-              </GenerationUiProvider>
+              </TestGenerationUiProvider>
             </ChakraProvider>
           </QueryClientProvider>
         </I18nextProvider>

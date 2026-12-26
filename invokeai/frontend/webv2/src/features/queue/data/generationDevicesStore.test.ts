@@ -9,8 +9,13 @@ vi.mock('@platform/transport/http', () => ({
   getApiErrorMessage: (_error: unknown, fallback: string) => fallback,
 }));
 
-const { getGenerationDevicesSnapshot, refreshGenerationDevices, updateGenerationDevices, updateMaxQueueHistory } =
-  await import('./generationDevicesStore');
+const {
+  getGenerationDevicesSnapshot,
+  refreshGenerationDevices,
+  updateGenerationDevices,
+  updateMaxQueueHistory,
+  updateMcpEnabled,
+} = await import('./generationDevicesStore');
 
 const options = [
   { device: 'cuda:0', name: 'RTX 5090' },
@@ -157,5 +162,76 @@ describe('generationDevicesStore', () => {
     mocks.apiFetchJson.mockResolvedValue({ detail: 'unexpected' });
     await updateMaxQueueHistory(40);
     expect(getGenerationDevicesSnapshot().maxQueueHistory).toBeUndefined();
+  });
+
+  it('reads mcp_enabled strictly as a boolean and leaves non-booleans or forbidden reads unknown', async () => {
+    mocks.apiFetchJson.mockImplementation((url: string) =>
+      url.includes('generation_device_options')
+        ? Promise.resolve(options)
+        : Promise.resolve({ config: { generation_devices: 'auto', mcp_enabled: true }, set_fields: ['mcp_enabled'] })
+    );
+    await refreshGenerationDevices();
+    expect(getGenerationDevicesSnapshot().mcpEnabled).toBe(true);
+
+    mocks.apiFetchJson.mockImplementation((url: string) =>
+      url.includes('generation_device_options')
+        ? Promise.resolve(options)
+        : Promise.resolve({ config: { generation_devices: 'auto', mcp_enabled: false }, set_fields: [] })
+    );
+    await refreshGenerationDevices();
+    expect(getGenerationDevicesSnapshot().mcpEnabled).toBe(false);
+
+    mocks.apiFetchJson.mockImplementation((url: string) =>
+      url.includes('generation_device_options')
+        ? Promise.resolve(options)
+        : Promise.resolve({ config: { generation_devices: 'auto', mcp_enabled: 'true' }, set_fields: [] })
+    );
+    await refreshGenerationDevices();
+    expect(getGenerationDevicesSnapshot().mcpEnabled).toBeUndefined();
+
+    mocks.apiFetchJson.mockImplementation((url: string) =>
+      url.includes('generation_device_options') ? Promise.resolve(options) : Promise.reject(new Error('403'))
+    );
+    await refreshGenerationDevices();
+    expect(getGenerationDevicesSnapshot().mcpEnabled).toBeUndefined();
+  });
+
+  it('still reads mcp_enabled when the device listing fails', async () => {
+    mocks.apiFetchJson.mockImplementation((url: string) =>
+      url.includes('generation_device_options')
+        ? Promise.reject(new Error('500'))
+        : Promise.resolve({ config: { generation_devices: 'auto', mcp_enabled: true }, set_fields: ['mcp_enabled'] })
+    );
+
+    await refreshGenerationDevices();
+
+    expect(getGenerationDevicesSnapshot()).toMatchObject({ loadState: 'error', mcpEnabled: true });
+  });
+
+  it('PATCHes only mcp_enabled and stores the server response', async () => {
+    mocks.apiFetchJson.mockResolvedValue({
+      config: { generation_devices: 'auto', mcp_enabled: true },
+      set_fields: ['mcp_enabled'],
+    });
+
+    await updateMcpEnabled(true);
+
+    expect(mocks.apiFetchJson).toHaveBeenCalledWith('/api/v1/app/runtime_config', {
+      body: JSON.stringify({ mcp_enabled: true }),
+      method: 'PATCH',
+      signal: expect.anything(),
+    });
+    expect(getGenerationDevicesSnapshot().mcpEnabled).toBe(true);
+
+    mocks.apiFetchJson.mockResolvedValue({
+      config: { generation_devices: 'auto', mcp_enabled: false },
+      set_fields: [],
+    });
+    await updateMcpEnabled(false);
+    expect(getGenerationDevicesSnapshot().mcpEnabled).toBe(false);
+
+    mocks.apiFetchJson.mockResolvedValue({ detail: 'unexpected' });
+    await updateMcpEnabled(true);
+    expect(getGenerationDevicesSnapshot().mcpEnabled).toBeUndefined();
   });
 });

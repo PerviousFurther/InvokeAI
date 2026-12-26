@@ -40,6 +40,7 @@ from invokeai.app.api.routers import (
     image_moves,
     images,
     intermediates,
+    mcp,
     model_manager,
     model_relationships,
     projects,
@@ -649,6 +650,10 @@ def _is_file_upload(method: str, path: str) -> bool:
     return method == "POST" and path == "/api/v1/files/upload"
 
 
+def _is_mcp_post(method: str, path: str) -> bool:
+    return method == "POST" and path == "/mcp" and get_config().mcp_enabled
+
+
 class ProjectWriteLimitASGIMiddleware(RequestBodyLimitASGIMiddleware):
     """Bound project writes before FastAPI parses their JSON documents."""
 
@@ -776,6 +781,23 @@ app.add_middleware(
     idle_timeout_seconds=projects.PROJECT_WRITE_IDLE_TIMEOUT_SECONDS,
     max_upload_duration_seconds=projects.PROJECT_WRITE_MAX_DURATION_SECONDS,
 )
+app.add_middleware(
+    RequestBodyLimitASGIMiddleware,
+    matches_request=_is_mcp_post,
+    too_large_detail=lambda _actual, limit: f"MCP request exceeds maximum body size ({limit} bytes)",
+    capacity_refusal_detail=lambda per_user: (
+        "Too many concurrent MCP requests for this user; try again shortly"
+        if per_user
+        else "Too many concurrent MCP requests; try again shortly"
+    ),
+    max_body_bytes=mcp.MAX_MCP_REQUEST_BODY_BYTES,
+    max_concurrent=mcp.MAX_CONCURRENT_MCP_REQUESTS,
+    max_concurrent_per_user=mcp.MAX_CONCURRENT_MCP_REQUESTS_PER_USER,
+    identify_user=_identify_video_upload_user_async,
+    idle_timeout_seconds=mcp.MCP_IDLE_TIMEOUT_SECONDS,
+    max_upload_duration_seconds=mcp.MCP_MAX_DURATION_SECONDS,
+    retry_after_seconds=1,
+)
 
 
 # Add event handler
@@ -830,6 +852,7 @@ app.include_router(projects.projects_router, prefix="/api")
 app.include_router(recall_parameters.recall_parameters_router, prefix="/api")
 app.include_router(video_recall.video_recall_router, prefix="/api")
 app.include_router(custom_nodes.custom_nodes_router, prefix="/api")
+app.include_router(mcp.mcp_router)
 
 app.openapi = get_openapi_func(app)
 

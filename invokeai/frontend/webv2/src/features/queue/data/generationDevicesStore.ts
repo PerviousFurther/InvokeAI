@@ -21,6 +21,7 @@ export interface GenerationDevicesSnapshot {
   options: GenerationDeviceOption[];
   setting: GenerationDevicesSetting | null;
   maxQueueHistory: MaxQueueHistorySetting | undefined;
+  mcpEnabled?: boolean | undefined;
   loadState: 'idle' | 'loading' | 'loaded' | 'error';
   error: string | null;
 }
@@ -29,6 +30,7 @@ const EMPTY_SNAPSHOT: GenerationDevicesSnapshot = {
   error: null,
   loadState: 'idle',
   maxQueueHistory: undefined,
+  mcpEnabled: undefined,
   options: [],
   setting: null,
 };
@@ -50,6 +52,7 @@ interface RuntimeConfigResponse {
   config?: {
     generation_devices?: GenerationDevicesSetting | null;
     max_queue_history?: number | null;
+    mcp_enabled?: boolean;
   } | null;
   set_fields?: string[];
 }
@@ -62,6 +65,12 @@ const readMaxQueueHistory = (response: RuntimeConfigResponse | null): MaxQueueHi
   const value = response?.config?.max_queue_history;
 
   return value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) ? value : undefined;
+};
+
+const readMcpEnabled = (response: RuntimeConfigResponse | null): boolean | undefined => {
+  const value = response?.config?.mcp_enabled;
+
+  return typeof value === 'boolean' ? value : undefined;
 };
 
 /** Non-admins can read device options but not runtime config. */
@@ -93,6 +102,7 @@ export const refreshGenerationDevices = (): Promise<void> => {
         error: null,
         loadState: 'loaded',
         maxQueueHistory: readMaxQueueHistory(runtimeConfig),
+        mcpEnabled: readMcpEnabled(runtimeConfig),
         options,
         setting: readGenerationDevices(runtimeConfig),
       });
@@ -107,6 +117,7 @@ export const refreshGenerationDevices = (): Promise<void> => {
         error: getApiErrorMessage(error, 'Failed to load generation devices'),
         loadState: 'error',
         maxQueueHistory: readMaxQueueHistory(runtimeConfig),
+        mcpEnabled: readMcpEnabled(runtimeConfig),
       });
     })
     .finally(() => {
@@ -148,6 +159,21 @@ export const updateMaxQueueHistory = async (value: MaxQueueHistorySetting): Prom
   assertAccountScopeCurrent(owner);
 
   store.patchSnapshot({ maxQueueHistory: readMaxQueueHistory(runtimeConfig) });
+};
+
+/** Sends only `mcp_enabled`; takes effect immediately on the server without restart. */
+export const updateMcpEnabled = async (enabled: boolean): Promise<void> => {
+  const owner = captureAccountScope();
+
+  const runtimeConfig = await apiFetchJson<RuntimeConfigResponse>('/api/v1/app/runtime_config', {
+    body: JSON.stringify({ mcp_enabled: enabled }),
+    method: 'PATCH',
+    signal: owner.signal,
+  });
+
+  assertAccountScopeCurrent(owner);
+
+  store.patchSnapshot({ mcpEnabled: readMcpEnabled(runtimeConfig) });
 };
 
 export const getGenerationDevicesSnapshot = (): GenerationDevicesSnapshot => store.getSnapshot();

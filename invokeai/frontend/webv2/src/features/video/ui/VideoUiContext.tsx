@@ -16,6 +16,7 @@ export const VIDEO_SECTION_IDS = {
   references: 'video-references',
   render: 'video-render',
   source: 'video-source',
+  upscale: 'video-upscale',
 } as const satisfies Record<VideoSection, string>;
 
 /** Workbench supplies this UI port because features cannot import workbench. */

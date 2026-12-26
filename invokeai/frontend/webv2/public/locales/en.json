@@ -1773,7 +1773,8 @@
     "nativeScaleUnknown": "Re-identify this model to detect its native scale and show all available upscale factors.",
     "nativeScaleValue": "{{scale}}×",
     "upscaler": "Upscaler",
-    "upscalers": "Upscalers",
+    "upscalers": "Image & Video Upscalers",
+    "adetailer": "ADetailer",
     "modelType": "Model Type",
     "modelUpdated": "Model updated",
     "moreQueueActions": "More queue actions",
@@ -2600,6 +2601,17 @@
       "restartRequired": "Restart Invoke for changes to take effect.",
       "saveFailed": "Could not save the queue history limit."
     },
+    "mcpServer": {
+      "adminOnly": "Only an administrator can change the server's MCP setting.",
+      "copied": "Copied",
+      "copyFailed": "Could not copy the MCP endpoint URL.",
+      "description": "Exposes Streamable HTTP MCP at /mcp for external AI agents. Takes effect immediately without restarting, and uses the server's authentication (Bearer token in multiuser mode).",
+      "enableLabel": "Enable MCP server",
+      "endpointLabel": "MCP endpoint URL",
+      "modified": "MCP server",
+      "readFailed": "Could not read the server's MCP setting.",
+      "saveFailed": "Could not save the MCP server setting."
+    },
     "databaseMaintenance": {
       "compactDatabase": "Compact database",
       "confirmTitle": "Run database VACUUM?",
@@ -2810,6 +2822,10 @@
       "maxQueueHistory": {
         "label": "Queue history",
         "description": "How many finished queue items the server keeps on startup. Changes require a server restart."
+      },
+      "mcpServer": {
+        "label": "MCP server",
+        "description": "Expose a built-in Model Context Protocol endpoint for external AI agents."
       },
       "workspaceActions": {
         "label": "Data & workspace",

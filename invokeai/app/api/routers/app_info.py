@@ -179,6 +179,11 @@ class UpdateAppGenerationSettingsRequest(BaseModel):
         description="Devices to use for parallel generation. `auto` uses every available GPU; provide an explicit list (e.g. `[cuda:0, cuda:1]`) to use specific devices. Takes effect after restarting InvokeAI.",
         json_schema_extra=_remove_nullable_default_from_schema,
     )
+    mcp_enabled: bool | None = Field(
+        default=None,
+        description="Enable or disable the built-in Streamable HTTP MCP server at /mcp. Takes effect immediately.",
+        json_schema_extra=_remove_nullable_default_from_schema,
+    )
 
     @field_validator("generation_devices")
     @classmethod
@@ -205,6 +210,8 @@ class UpdateAppGenerationSettingsRequest(BaseModel):
             raise ValueError("image_subfolder_strategy may not be null")
         if "generation_devices" in self.model_fields_set and self.generation_devices is None:
             raise ValueError("generation_devices may not be null")
+        if "mcp_enabled" in self.model_fields_set and self.mcp_enabled is None:
+            raise ValueError("mcp_enabled may not be null")
         return self
 
 
@@ -306,7 +313,6 @@ def update_runtime_config(
     with _EXTERNAL_PROVIDER_CONFIG_LOCK:
         config = get_config()
         update_dict = changes.model_dump(exclude_unset=True)
-        config.update_config(update_dict)
 
         if config.config_file_path.exists():
             persisted_config = load_and_migrate_config(config.config_file_path)
@@ -315,6 +321,7 @@ def update_runtime_config(
 
         persisted_config.update_config(update_dict)
         persisted_config.write_file(config.config_file_path)
+        config.update_config(update_dict)
         return InvokeAIAppConfigWithSetFields(set_fields=config.model_fields_set, config=_redact_config_secrets(config))
 
 

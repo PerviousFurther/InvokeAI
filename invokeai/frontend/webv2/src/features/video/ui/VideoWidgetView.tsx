@@ -300,6 +300,10 @@ export const VideoWidgetView = ({ instance }: { instance?: { id: string } }) => 
   );
 
   const scaleValue = useMemo(() => [String(values.postUpscaleScale)], [values.postUpscaleScale]);
+  const postUpscaleSummary = useMemo(
+    () => (values.postUpscaleModel ? [`${values.postUpscaleScale}× · ${values.postUpscaleModel.name}`] : undefined),
+    [values.postUpscaleModel, values.postUpscaleScale]
+  );
   const defaultUpscaler = useMemo(() => models.find(isVideoUpscaler), [models]);
   const togglePostUpscale = useCallback(
     ({ checked }: { checked: boolean }) =>
@@ -887,35 +891,6 @@ export const VideoWidgetView = ({ instance }: { instance?: { id: string } }) => 
                   <Switch.Label>{t('widgets.video.temporalUpsample', { fps: timing.fps * 2 })}</Switch.Label>
                 </Switch.Root>
               ) : null}
-              <Switch.Root
-                disabled={!defaultUpscaler && !values.postUpscaleModel}
-                checked={Boolean(values.postUpscaleModel)}
-                onCheckedChange={togglePostUpscale}
-              >
-                <Switch.HiddenInput />
-                <Switch.Control _checked={SWITCH_CHECKED_PROPS}>
-                  <Switch.Thumb />
-                </Switch.Control>
-                <Switch.Label>{t('widgets.video.postUpscale')}</Switch.Label>
-              </Switch.Root>
-              {values.postUpscaleModel || !defaultUpscaler ? (
-                <Field label={t('models.upscaler')}>
-                  <ModelSelect
-                    installAction
-                    filter={isVideoUpscaler}
-                    modelTypes={UPSCALERS}
-                    scopeLabel={t('models.scopeUpscalers')}
-                    placeholder={t('widgets.upscale.selectSpandrelModel')}
-                    value={values.postUpscaleModel?.key ?? null}
-                    onChange={set.upscaler}
-                  />
-                </Field>
-              ) : null}
-              {values.postUpscaleModel ? (
-                <Field label={t('widgets.upscale.scale')}>
-                  <Select collection={SCALES} value={scaleValue} onValueChange={set.upscaleScale} />
-                </Field>
-              ) : null}
             </Stack>
           </GenerationSettingsSection>
 
@@ -1045,6 +1020,46 @@ export const VideoWidgetView = ({ instance }: { instance?: { id: string } }) => 
             onChangeLoras={setLoras}
           />
           <VideoComponentsSection values={values} onPatch={patch} />
+
+          <GenerationSettingsSection
+            isChanged={Boolean(values.postUpscaleModel)}
+            label={t('widgets.video.postUpscale')}
+            sectionId={VIDEO_SECTION_IDS.upscale}
+            summary={postUpscaleSummary}
+          >
+            <Stack gap="2.5">
+              <Switch.Root
+                disabled={!defaultUpscaler && !values.postUpscaleModel}
+                checked={Boolean(values.postUpscaleModel)}
+                onCheckedChange={togglePostUpscale}
+              >
+                <Switch.HiddenInput />
+                <Switch.Control _checked={SWITCH_CHECKED_PROPS}>
+                  <Switch.Thumb />
+                </Switch.Control>
+                <Switch.Label>{t('widgets.video.postUpscale')}</Switch.Label>
+              </Switch.Root>
+              {values.postUpscaleModel || !defaultUpscaler ? (
+                <Field label={t('models.upscaler')} labelPlacement="inside">
+                  <ModelSelect
+                    installAction
+                    isClearable
+                    filter={isVideoUpscaler}
+                    modelTypes={UPSCALERS}
+                    scopeLabel={t('models.scopeUpscalers')}
+                    placeholder={t('widgets.upscale.selectSpandrelModel')}
+                    value={values.postUpscaleModel?.key ?? null}
+                    onChange={set.upscaler}
+                  />
+                </Field>
+              ) : null}
+              {values.postUpscaleModel ? (
+                <Field label={t('widgets.upscale.scale')} labelPlacement="inside">
+                  <Select collection={SCALES} value={scaleValue} onValueChange={set.upscaleScale} />
+                </Field>
+              ) : null}
+            </Stack>
+          </GenerationSettingsSection>
         </Stack>
       </GenerationSectionIssuesProvider>
     </GenerationSectionPanel>

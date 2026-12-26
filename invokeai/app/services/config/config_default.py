@@ -41,7 +41,7 @@ DB_SYNCHRONOUS = Literal["full", "normal"]
 CONFIG_SCHEMA_VERSION = "4.0.3"
 # Path prefixes owned by real routes/mounts. A `base_url` starting with one of these would collide
 # with routing and silently brick the server, so it is rejected during validation.
-RESERVED_BASE_URL_PREFIXES = {"api", "ws", "static", "docs", "redoc", "openapi.json", "locales", "assets"}
+RESERVED_BASE_URL_PREFIXES = {"api", "ws", "static", "docs", "redoc", "openapi.json", "locales", "assets", "mcp"}
 EXTERNAL_PROVIDER_CONFIG_FIELDS = (
     "external_alibabacloud_api_key",
     "external_alibabacloud_base_url",
@@ -316,6 +316,9 @@ class InvokeAIAppConfig(BaseSettings):
     # MULTIUSER
     multiuser:                     bool = Field(default=True,               description="Enable multiuser support (the default). Requires user authentication and authorization; the first visitor creates the administrator account. Set to false for single-user mode, which uses a default system account with administrator privileges and no sign-in: anyone who can reach the server then has full control of it. Single-user mode is deprecated.")
     strict_password_checking:      bool = Field(default=False,              description="Enforce strict password requirements. When True, passwords must contain uppercase, lowercase, and numbers. When False (default), any password is accepted but its strength (weak/moderate/strong) is reported to the user.")
+
+    # MCP SERVER
+    mcp_enabled:                   bool = Field(default=False,              description="Enable the built-in Streamable HTTP MCP server at /mcp for external AI agents.")
 
     # IMAGE INDEX
     image_index_enabled:           bool = Field(default=True,               description="Maintain a semantic embedding index of gallery images and videos, used by the image map and semantic search features.")

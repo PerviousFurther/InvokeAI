@@ -2031,7 +2031,8 @@ export type VideoSection =
   | 'guidance'
   | 'references'
   | 'render'
-  | 'source';
+  | 'source'
+  | 'upscale';
 
 export type VideoField =
   | 'accelerator'
@@ -2048,6 +2049,7 @@ export type VideoField =
   | 'lastFrame'
   | 'modality'
   | 'numFrames'
+  | 'postUpscale'
   | 'references'
   | 'steps'
   | 'stg'
@@ -2068,6 +2070,7 @@ const VIDEO_FIELD_SECTIONS: Record<VideoField, VideoSection> = {
   lastFrame: 'frames',
   modality: 'guidance',
   numFrames: 'dimensions',
+  postUpscale: 'upscale',
   references: 'references',
   steps: 'render',
   stg: 'guidance',
@@ -2121,6 +2124,7 @@ export const getVideoPanelFields = (
     ['lastFrame', modes.includes('first-last') || modes.includes('last-frame')],
     ['modality', ui.modalityVisible],
     ['numFrames', true],
+    ['postUpscale', true],
     ['references', modes.includes('reference')],
     ['steps', ui.stepsEditable],
     ['stg', ui.stgVisible],
@@ -2151,7 +2155,10 @@ export const getVideoModelAvailabilityIssues = (
     isVideoUpscaler(selected) &&
     !models.some((item) => item.key === selected.key && isVideoUpscaler(item))
   ) {
-    issues.push({ fields: [], message: `Video upscaler "${selected.name}" is unavailable or cannot enlarge frames.` });
+    issues.push({
+      fields: ['postUpscale'],
+      message: `Video upscaler "${selected.name}" is unavailable or cannot enlarge frames.`,
+    });
   }
 
   for (const key of Object.keys(VIDEO_COMPONENT_SETTING_LABELS) as VideoComponentValueKey[]) {
@@ -2354,7 +2361,7 @@ export const getVideoValidationIssues = (model: MainModelConfig, settings: Video
     (!isVideoUpscaler(settings.postUpscaleModel) || !isVideoUpscaleScale(settings.postUpscaleScale))
   ) {
     issues.push({
-      fields: [],
+      fields: ['postUpscale'],
       message: 'Select a video upscaler with at least 2× native scale and a valid target scale.',
     });
   }

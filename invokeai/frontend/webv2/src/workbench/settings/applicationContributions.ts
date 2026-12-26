@@ -166,6 +166,7 @@ export const serverSettings = section('server', 'Server', [
   custom('generationDevices', 'Generation devices', 'server'),
   { ...custom('imageStorage', 'Image storage', 'server'), keywords: 'images folder subfolder layout move recover' },
   custom('maxQueueHistory', 'Queue history', 'server'),
+  { ...custom('mcpServer', 'MCP server', 'server'), keywords: 'mcp agent ai api external endpoint' },
 ]);
 export const workspaceSettings = section('workspace', 'Data & workspace', [
   custom('workspaceActions', 'Data & workspace', 'none'),
