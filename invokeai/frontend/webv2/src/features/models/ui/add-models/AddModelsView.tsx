@@ -159,14 +159,23 @@ export const AddModelsView = () => {
   const bundles = useMemo(
     () =>
       response
-        ? Object.entries(response.starter_bundles).map(([id, bundle]) =>
-            id === 'upscalers' ? { ...bundle, name: t('models.upscalers') } : bundle
-          )
+        ? Object.entries(response.starter_bundles).map(([id, bundle]) => ({
+            ...bundle,
+            id,
+            name: id === 'upscalers' ? t('models.upscalers') : id === 'adetailer' ? t('models.adetailer') : bundle.name,
+            rawName: bundle.name,
+          }))
         : [],
     [response, t]
   );
   const selectedBundle = useMemo(
-    () => bundles.find((bundle) => bundle.name === selectedBundleName) ?? null,
+    () =>
+      bundles.find(
+        (bundle) =>
+          bundle.name === selectedBundleName ||
+          bundle.rawName === selectedBundleName ||
+          bundle.id === selectedBundleName
+      ) ?? null,
     [bundles, selectedBundleName]
   );
   const sourceModels = useMemo(
@@ -485,7 +494,7 @@ export const AddModelsView = () => {
           <>
             <BundleChips
               bundles={bundles}
-              selectedName={selectedBundleName}
+              selectedName={selectedBundle?.name ?? null}
               starterCount={response?.starter_models.length ?? 0}
               trailing={
                 response ? (
@@ -499,7 +508,10 @@ export const AddModelsView = () => {
                   </Box>
                 ) : undefined
               }
-              onSelect={(name) => updateModelsUi({ selectedBundleName: name })}
+              onSelect={(name) => {
+                const matched = bundles.find((bundle) => bundle.name === name);
+                updateModelsUi({ selectedBundleName: matched ? matched.rawName : name });
+              }}
             />
 
             {selectedBundle ? (

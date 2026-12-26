@@ -926,10 +926,20 @@ ltx2_bundle: list[StarterModel] = [
     realesrgan_x2,
 ]
 
+# Self-contained Diffusers SD 1.5 / SDXL pipelines that ADetailer's per-pass model picker can run
+# without external component picks (single-file checkpoints are not selectable there).
+adetailer_bundle: list[StarterModel] = [
+    dreamshaper_8_inpainting_sd1,
+    dreamshaper_8_sd1,
+    juggernaut_sdxl,
+    dreamshaper_sdxl,
+]
+
 STARTER_BUNDLES: dict[str, StarterModelBundle] = {
     "upscalers": StarterModelBundle(
         name="Upscalers", models=[model for model in STARTER_MODELS if model.type is ModelType.SpandrelImageToImage]
     ),
+    "adetailer": StarterModelBundle(name="ADetailer", models=adetailer_bundle),
     BaseModelType.StableDiffusion1: StarterModelBundle(name="SD 1.5", models=sd1_bundle),
     BaseModelType.StableDiffusionXL: StarterModelBundle(name="SDXL", models=sdxl_bundle),
     BaseModelType.Flux: StarterModelBundle(name="FLUX.1", models=flux_bundle),

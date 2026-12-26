@@ -23,6 +23,7 @@ import { HotkeysSettingsSection } from './HotkeysSettingsSection';
 import { ImageMapVocabularySettings } from './ImageMapVocabularySettings';
 import { ImageStorageSettings } from './ImageStorageSettings';
 import { MaxQueueHistorySettings } from './MaxQueueHistorySettings';
+import { McpServerSettings } from './McpServerSettings';
 import {
   DEFAULT_PREFERENCES,
   DEVELOPER_LOG_NAMESPACES,
@@ -282,6 +283,9 @@ const CustomSettingField = ({ field, onReveal }: SettingFieldProps) => {
       break;
     case 'maxQueueHistory':
       editor = <MaxQueueHistorySettings />;
+      break;
+    case 'mcpServer':
+      editor = <McpServerSettings />;
       break;
     case 'hotkeys':
       // The hotkey editor owns its heading and fills the dialog's allocated height.

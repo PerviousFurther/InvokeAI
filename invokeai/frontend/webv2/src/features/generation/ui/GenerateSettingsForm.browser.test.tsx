@@ -109,6 +109,7 @@ const MainModelPicker = ({
   filter,
   id,
   invalid,
+  isClearable,
   modelTypes,
   onChange,
   placeholder,
@@ -147,6 +148,16 @@ const MainModelPicker = ({
             {model.name}
           </button>
         ))}
+      {isClearable && value ? (
+        <button
+          aria-label="models.clearSelectedModel"
+          data-component-clear=""
+          type="button"
+          onClick={() => onChange(null)}
+        >
+          Clear
+        </button>
+      ) : null}
     </div>
   );
 const INITIAL_VALUES: Record<string, unknown> = {
@@ -385,7 +396,11 @@ it('uses native MOSS crops by default and can revert a missing per-pass model on
   adapter.project = { ...adapter.project, invocationSourceId: 'canvas' };
   await renderAdapter(adapter);
   expect(host!.textContent).toContain('widgets.generate.issues.detailerModel');
-  await userEvent.click(button('widgets.generate.detailNative')!);
+  const clearButton = host!.querySelector<HTMLButtonElement>(
+    '[data-component-types="main"][data-component-value="sdxl"] [data-component-clear]'
+  );
+  expect(clearButton).not.toBeNull();
+  await userEvent.click(clearButton!);
   await settle(flushGenerateDrafts);
   expect(pickers()).toHaveLength(2);
   expect(host!.textContent).not.toContain('widgets.generate.issues.detailerModel');

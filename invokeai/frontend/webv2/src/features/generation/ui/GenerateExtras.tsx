@@ -342,19 +342,16 @@ const Controls = ({ draft, model, onCommit }: Props) => {
 
 /** A pass's own model; empty runs the pass on the main model, a pick loads a second model for it. */
 const DetailModel = ({
-  index,
   main,
   model,
   onChange,
 }: {
-  index: number;
   main: GenerateModelConfig;
   model: DetailerPass['externalModel'];
   onChange: (item: GenerationModelCatalogItem | null) => void;
 }) => {
   const { t } = useTranslation();
   const { models } = useGenerationUi();
-  const useNative = useCallback(() => onChange(null), [onChange]);
   // Picking the main model would only reload it at its defaults.
   const isPickable = useCallback(
     (item: GenerationModelCatalogItem) => item.key !== main.key && isRunnableDetailerModel(item),
@@ -365,30 +362,22 @@ const DetailModel = ({
     [model, models.catalog]
   );
   const missing = model && models.status === 'loaded' && !installed;
-  const label = `ADetailer ${index + 1} · ${t('widgets.generate.model')}`;
-  const nativeButton = useMemo(
-    () =>
-      model ? (
-        <Button size="xs" variant="ghost" onClick={useNative}>
-          {t('widgets.generate.detailNative')}
-        </Button>
-      ) : null,
-    [model, t, useNative]
-  );
   return (
     <Field
-      label={label}
-      error={missing ? t('widgets.generate.issues.detailerModel') : null}
-      {...(model ? { helpText: t('widgets.generate.detailModelCost') } : {})}
-      labelEnd={nativeButton}
+      label={t('widgets.generate.model')}
+      labelPlacement="inside"
+      error={missing ? t('widgets.generate.issues.detailerModel') : undefined}
+      helpText={model ? t('widgets.generate.detailModelCost') : undefined}
     >
       <GenerationModelSelect
-        modelTypes={MAIN_TYPES}
+        emptyLabel={main.name}
         filter={isPickable}
-        value={installed?.key ?? null}
+        invalid={Boolean(missing)}
+        isClearable
+        modelTypes={MAIN_TYPES}
         placeholder={model?.name ?? main.name}
-        emptyLabel={model?.name ?? main.name}
         scopeLabel={t('widgets.generate.detailModelScope')}
+        value={installed?.key ?? model?.key ?? null}
         onChange={onChange}
       />
     </Field>
@@ -511,18 +500,20 @@ const Detail = ({ draft, model, onCommit }: Props) => {
             };
 
             return (
-              <Stack key={index}>
+              <Stack key={index} borderWidth="1px" borderColor="border.subtle" rounded="md" p="2.5" gap="2.5">
                 <GenerateToggleSwitch
                   label={`ADetailer ${index + 1}`}
                   checked={pass.isEnabled}
                   onCheckedChange={enabled}
                 />
-                <Select
-                  aria-label={t('widgets.generate.detector')}
-                  collection={detectors}
-                  value={selection}
-                  onValueChange={detector}
-                />
+                <Field label={t('widgets.generate.detector')} labelPlacement="inside">
+                  <Select
+                    aria-label={t('widgets.generate.detector')}
+                    collection={detectors}
+                    value={selection}
+                    onValueChange={detector}
+                  />
+                </Field>
                 {pass.detector === 'grounding_dino' && (
                   <Input
                     aria-label={t('widgets.generate.detectTarget')}
@@ -539,17 +530,19 @@ const Detail = ({ draft, model, onCommit }: Props) => {
                   value={pass.detailPrompt}
                   onChange={prompt}
                 />
-                <Select
-                  aria-label={t('widgets.generate.detailResolution')}
-                  collection={sizes}
-                  value={resolution}
-                  onValueChange={size}
-                />
+                <Field label={t('widgets.generate.detailResolution')} labelPlacement="inside">
+                  <Select
+                    aria-label={t('widgets.generate.detailResolution')}
+                    collection={sizes}
+                    value={resolution}
+                    onValueChange={size}
+                  />
+                </Field>
                 {numberField('confidence', t('widgets.generate.detailConfidence'), 0.01, 1, 0.01)}
                 {numberField('strength', t('widgets.generate.detailStrength'), 0.01, 1, 0.01)}
                 {numberField('padding', t('widgets.generate.detailPadding'), 0, 256, 1)}
                 {numberField('maxDetections', t('widgets.generate.detailLimit'), 1, 4, 1)}
-                <DetailModel index={index} main={model} model={pass.externalModel} onChange={changeModel} />
+                <DetailModel main={model} model={pass.externalModel} onChange={changeModel} />
                 <Button variant="ghost" onClick={remove}>
                   {t('widgets.generate.removeDetail')}
                 </Button>

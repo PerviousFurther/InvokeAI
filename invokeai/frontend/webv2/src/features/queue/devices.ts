@@ -14,6 +14,7 @@ export {
   refreshGenerationDevices,
   updateGenerationDevices,
   updateMaxQueueHistory,
+  updateMcpEnabled,
   useGenerationDevices,
 } from './data/generationDevicesStore';
 export { useDeviceLabel } from './ui/useDeviceLabel';

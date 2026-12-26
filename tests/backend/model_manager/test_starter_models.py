@@ -288,3 +288,27 @@ def test_upscaler_bundle_covers_all_spandrel_starters_once() -> None:
     assert len(models) == len(expected)
     assert any("ESRGAN_SRx4" in source for source in expected)
     assert any("animevideov3" in source for source in expected)
+
+
+def test_adetailer_bundle_is_registered_and_references_starter_models() -> None:
+    assert "adetailer" in STARTER_BUNDLES
+    bundle = STARTER_BUNDLES["adetailer"]
+    assert bundle.name == "ADetailer"
+    assert bundle.models
+
+    starter_sources = {m.source for m in STARTER_MODELS}
+    bundle_sources = [m.source for m in bundle.models]
+    assert len(bundle_sources) == len(set(bundle_sources)), "ADetailer bundle contains duplicate models"
+    for model in bundle.models:
+        assert model.source in starter_sources, f"{model.name} is not registered in STARTER_MODELS"
+        assert model.type is ModelType.Main, f"{model.name} must be a main model"
+        assert model.base in {BaseModelType.StableDiffusion1, BaseModelType.StableDiffusionXL}, (
+            f"{model.name} must be an SD 1.5 or SDXL model"
+        )
+        assert model.format in (None, ModelFormat.Diffusers), f"{model.name} must be a Diffusers model"
+        assert not model.source.lower().endswith((".safetensors", ".ckpt")), (
+            f"{model.name} must be a Diffusers repo, not a single-file checkpoint"
+        )
+        assert "::" not in model.source, f"{model.name} must be a full Diffusers repo, not a subpath"
+        for dep in model.dependencies or []:
+            assert dep.source in starter_sources, f"dependency {dep.name} is not registered in STARTER_MODELS"

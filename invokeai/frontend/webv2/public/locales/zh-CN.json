@@ -169,7 +169,8 @@
   },
   "models": {
     "upscaler": "超分模型",
-    "upscalers": "超分模型",
+    "upscalers": "图像与视频超分",
+    "adetailer": "ADetailer 精修",
     "nativeScaleUnknown": "请重新识别模型，以检测原生倍率并显示全部可用的超分倍率。",
     "launchpad": {
       "installing_other": "正在安装 {{count}} 个模型…",
@@ -1829,6 +1830,17 @@
     "languageDescription": "未翻译的内容将显示英文。",
     "enableHighlightFocusedRegions": "高亮焦点区域",
     "revertLayout": "将布局还原为已保存的预设",
+    "mcpServer": {
+      "adminOnly": "只有管理员可以更改服务器的 MCP 设置。",
+      "copied": "已复制",
+      "copyFailed": "无法复制 MCP 端点地址。",
+      "description": "在 /mcp 提供 Streamable HTTP MCP 端点，供外部 AI 代理连接。更改立即生效，无需重启，并沿用服务器认证（多用户模式下使用 Bearer 令牌）。",
+      "enableLabel": "启用 MCP 服务器",
+      "endpointLabel": "MCP 端点地址",
+      "modified": "MCP 服务器",
+      "readFailed": "无法读取服务器的 MCP 设置。",
+      "saveFailed": "无法保存 MCP 服务器设置。"
+    },
     "tabs": {
       "about": "关于",
       "appearance": "外观",
@@ -1938,6 +1950,10 @@
       "useWatermark": {
         "label": "隐形水印",
         "description": "为生成结果添加隐形水印。对当前项目的所有生图和画布生成任务生效。"
+      },
+      "mcpServer": {
+        "label": "MCP 服务器",
+        "description": "为外部 AI 代理提供内置的 Model Context Protocol 端点。"
       }
     }
   },
